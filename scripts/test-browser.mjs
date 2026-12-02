@@ -519,9 +519,9 @@ await page.locator("#collective-event-day").waitFor({state:"attached"}); // Camp
    "Texto Todos(as) não deve falar em permissão de concluir");
  const eventInput=page.locator("#collective-event-day");
  assert.equal(await eventInput.getAttribute("min"),null,"Qualquer ano deve ser selecionável");
- assert.equal(await page.locator("#collective-date-year").inputValue(),"2026","Ano editável permanece preenchido");
- assert.equal(await page.locator("#collective-date-day").inputValue(),"29","Editar evento existente mantém o dia");
- assert.equal(await page.locator("#collective-date-month").inputValue(),"11","Editar evento existente mantém o mês");
+ assert.equal(await page.locator("#collective-date-year").inputValue(),postingDate.slice(0,4),"Ano editável permanece preenchido");
+ assert.equal(await page.locator("#collective-date-day").inputValue(),postingDate.slice(8,10),"Editar evento existente mantém o dia");
+ assert.equal(await page.locator("#collective-date-month").inputValue(),postingDate.slice(5,7),"Editar evento existente mantém o mês");
  const labelBounds=await eventSettings.locator(".collective-date-label-text").boundingBox();
  const starBounds=await eventSettings.locator(".collective-date-label-text .task-form-required").boundingBox();
  assert.ok(labelBounds&&starBounds&&starBounds.y>=labelBounds.y-2&&
