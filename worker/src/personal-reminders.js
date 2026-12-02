@@ -249,7 +249,7 @@ export async function processPersonalReminders(env){
    let alarmToken=slot.alarm_token;
    if(alarmMode&&!alarmToken){
     alarmToken=crypto.randomUUID();
-    await db.prepare("UPDATE personal_reminder_times SET alarm_token=? WHERE id=? AND status='processando'").bind(alarmToken,slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET alarm_token=?,notified_at=NULL WHERE id=? AND status='processando'").bind(alarmToken,slot.id).run();
    }
    const title=alarmMode?slot.title.slice(0,90):"PET Gestão • "+slot.title.slice(0,70);
    const message=slot.message||"Lembrete: "+slot.title+". Confira suas atividades no PET Gestão.";
