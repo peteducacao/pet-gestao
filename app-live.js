@@ -1984,7 +1984,7 @@ function captureReminderEditor(){
   taskStageId:form.elements.taskStageId?.value||"",
   title:form.elements.title?.value||"",
   message:form.elements.message?.value||"",
-  channels:{email:false,android:form.elements.android?.checked===true,pc:form.elements.pc?.checked===true},
+  channels:{email:false,android:true,pc:true},
   autoDelete:form.elements.autoDelete?.checked===true,
   alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,
   repeatUntil:form.elements.repeatUntil?.value||""
@@ -1997,7 +1997,7 @@ function openReminderEditor(item=null){
  state.reminderRecurrence=item?.recurrence||"once";
  state.reminderDraft={reminderType:item?(item.taskId?"task":"custom"):"task",
   taskId:item?.taskId||"",taskStageId:item?.taskStageId||"",title:item?.title||"",message:item?.message||"",
-  channels:item?.channels||{email:false,android:true,pc:true},
+  channels:{email:false,android:true,pc:true},
   autoDelete:item?.autoDelete??true,alarmMinutes:item?.alarmMinutes||0,repeatUntil:item?.repeatUntil||""};
  state.reminderSchedules=item?.schedules?.map(x=>item.recurrence==="once"?{at:x.at}:{time:x.at,weekday:x.weekday})||
   [reminderDefaultSlot(state.reminderRecurrence)];
@@ -2047,13 +2047,10 @@ function renderPersonalReminders(){
   renderReminderSlots()+
   (mode==="once"?"":'<label>Repetir até (opcional)<input type="date" name="repeatUntil" value="'+esc(draft.repeatUntil||"")+'"></label>')+
   '<label>Mensagem (opcional)<textarea name="message" maxlength="200" rows="2" placeholder="Se ficar vazio, o PET Gestão usa a mensagem padrão.">'+esc(draft.message||"")+'</textarea></label>'+
-  '<fieldset class="reminder-channels"><legend>Receber por</legend>'+
-  [["android","Celular"],["pc","PC"]].map(([key,label])=>
-   '<label><input type="checkbox" name="'+key+'" '+(draft.channels?.[key]?"checked":"")+'> '+label+'</label>').join("")+'</fieldset>'+
   '<div class="reminder-alarm-card"><label class="reminder-alarm-toggle"><span class="reminder-alarm-icon">'+ico("bell")+'</span><span class="reminder-alarm-copy"><strong>Modo alarme</strong><small>Repetir até confirmar o lembrete.</small></span><input id="reminder-alarm-mode" type="checkbox" role="switch" name="alarmMode" '+(draft.alarmMinutes?"checked":"")+'><span class="reminder-alarm-switch" aria-hidden="true"></span></label>'+
   (draft.alarmMinutes?'<label class="reminder-alarm-interval">Repetir a cada<select class="select" name="alarmMinutes">'+[1,2,5,10,15,30].map(n=>opt(String(n),n+(n===1?" minuto":" minutos"),String(draft.alarmMinutes))).join("")+'</select></label>':"")+'</div>'+
-  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após notificar</span></label>'+
-  '<p class="field-hint">Ativado: remove os horários após avisar (ou após confirmar, no modo alarme) e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.</p></div>'+
+  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após '+(draft.alarmMinutes?"confirmar":"notificar")+'</span></label>'+
+  '<p class="field-hint">'+(draft.alarmMinutes?"Ativado: exclui o lembrete somente após confirmar todos os horários. Adiar ou dispensar não exclui o lembrete. Desativado: encerra o alarme ao confirmar, mas mantém o histórico.":"Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.")+'</p></div>'+
   '<div class="reminder-form-actions"><button type="button" class="button ghost" data-do="reminder-close">Cancelar</button><button class="button primary" type="submit">'+ico("check")+' Salvar lembrete</button></div>'+
   '</form></section>';
  const items=state.reminderItems||[];
@@ -4686,10 +4683,8 @@ async function handleSubmit(e){
    if(type==="task"&&f.taskStageId&&!chosenStage)return setToast("Escolha uma etapa disponível desta demanda.");
    const payload={taskId:type==="task"?task.id:null,scheduleEntryId:null,taskStageId:chosenStage?.id||null,title:type==="task"?task.title:String(f.title||"").trim(),
     message:f.message||"",recurrence:f.recurrence,repeatUntil:f.repeatUntil||null,
-    channels:{email:false,android:form.elements.android.checked,pc:form.elements.pc.checked},
+    channels:{email:false,android:true,pc:true},
     autoDelete:form.elements.autoDelete.checked,alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,schedules};
-   if(!payload.channels.android&&!payload.channels.pc)
-    return setToast("Escolha celular ou PC para o lembrete.");
    const button=form.querySelector('button[type="submit"]');
    if(button)button.disabled=true;
    try{
