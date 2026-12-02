@@ -1796,10 +1796,10 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
     }
   }
 export default {fetch:fetchApi,scheduled:(event,env,ctx)=>ctx.waitUntil((async()=>{
- await purgeIncompleteAttachments(env.DB);
- await autoCompleteCollectiveEvents(env);
- // Primeiro alarmes pessoais: em coincidência exata de minuto, prevalece a escolha pessoal.
+ // Alarmes pessoais não devem depender do êxito das rotinas de manutenção.
  await processPersonalReminders(env).catch(error=>console.error("PET Gestão — cron pessoal:",String(error?.message||error).slice(0,150)));
+ await purgeIncompleteAttachments(env.DB).catch(error=>console.error("PET Gestão — limpeza:",String(error?.message||error).slice(0,150)));
+ await autoCompleteCollectiveEvents(env).catch(error=>console.error("PET Gestão — conclusão coletiva:",String(error?.message||error).slice(0,150)));
  await queueBirthdayGreetings(env).catch(error=>console.error("PET Gestão — aniversários:",String(error?.message||error).slice(0,130)));
  await queueDeadlineReminders(env);
  await processQueue(env,15);
