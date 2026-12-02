@@ -52,10 +52,20 @@ public class AppPushMessagingService extends FirebaseMessagingService {
                 .setContentIntent(pending);
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (alarm) {
-            builder.setSubText("Modo alarme");
-            builder.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Confirmar",
+            String interval = data.get("alarmMinutes");
+            String summary = "Repetir até confirmar";
+            if (interval != null && interval.matches("1|2|5|10|15|30")) {
+                summary = "A cada " + interval + ("1".equals(interval) ? " minuto" : " minutos");
+            }
+            builder.setSubText("Modo alarme")
+                    .setStyle(new Notification.BigTextStyle().setBigContentTitle(title)
+                            .bigText(body).setSummaryText(summary))
+                    .setOnlyAlertOnce(false)
+                    .setShowWhen(true)
+                    .setWhen(System.currentTimeMillis());
+            builder.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.checkbox_on_background), "Confirmar",
                     AlarmActionReceiver.pending(this, slotId, alarmToken, "confirm")).build());
-            builder.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Adiar 5 min",
+            builder.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_recent_history), "Adiar 5 min",
                     AlarmActionReceiver.pending(this, slotId, alarmToken, "snooze")).build());
             if (manager != null) manager.notify("personal_alarm_" + slotId, 1, builder.build());
         } else if (manager != null) manager.notify(requestCode, builder.build());
