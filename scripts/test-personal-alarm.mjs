@@ -56,3 +56,12 @@ await api.personalAlarmAction(db,owner,{slotId:slot.id,action:"confirm"});
 slot=sqlite.prepare("SELECT * FROM personal_reminder_times WHERE id=?").get(slot.id);
 assert.equal(slot.status,"pendente");assert.equal(slot.alarm_token,null);assert.ok(Date.parse(slot.next_at)>Date.now());
 console.log("Modo alarme: intervalo, repetição, adiamento, confirmação, titular e recorrência verificados.");
+
+const kept=await api.savePersonalReminder(db,owner,{...base,autoDelete:false,alarmMinutes:1});
+slot=sqlite.prepare("SELECT * FROM personal_reminder_times WHERE reminder_id=?").get(kept.id);
+forceDue();await api.processPersonalReminders(env);
+assert.ok(sqlite.prepare("SELECT * FROM personal_reminders WHERE id=?").get(kept.id));
+await api.personalAlarmAction(db,owner,{slotId:slot.id,action:"confirm"});
+assert.ok(sqlite.prepare("SELECT * FROM personal_reminders WHERE id=?").get(kept.id));
+assert.equal(sqlite.prepare("SELECT status FROM personal_reminder_times WHERE id=?").get(slot.id).status,"disparado");
+console.log("Confirmação sem exclusão automática preserva o histórico.");
