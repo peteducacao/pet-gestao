@@ -478,8 +478,10 @@ try{
  // Eventos coletivos: uma data, sem etapas e sem conclusão manual.
  tasks.push({...task,id:"t-everyone",title:"Evento para Todos(as)",assignmentScope:"todos",
    assigneeIds:["u1","admin"],commissionIds:[],userDone:{},commissionDone:{},archivedAt:null,
-   deadlines:[{id:"evento-data",label:"Evento",dueAt:"2026-11-29T23:59:59",assigneeIds:[]}]});
+   deadlines:[{id:"evento-data",label:"Evento",dueAt:postingDate+"T23:59:59",assigneeIds:[]}]});
  await page.reload();
+ await page.locator('select[data-filter="year"]').selectOption(postingDate.slice(0,4));
+ await page.locator('select[data-filter="month"]').selectOption(String(Number(postingDate.slice(5,7))-1));
  const allCard=page.locator(".demand-activity-card").filter({hasText:"Evento para Todos(as)"});
  await allCard.waitFor();
  assert.equal(await allCard.locator(".demand-card-person").innerText(),"Todos","Card mostra Todos como grupo");
@@ -1210,7 +1212,7 @@ await page.locator('a[data-route="reunioes"]').click();
  assert.equal(await page.locator('select[data-filter="commissionStatus"] option').count(),3);
  // Com sessão de Tutoria e PETiano(a), o lote de Concluídas aparece sem Admin.
  tasks.push({...task,id:"t-done-roles",title:"Concluída para validar perfis",
-  archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida"});
+  archivedAt:new Date().toISOString(),status:"concluida"});
  await page.goto(origin+"/#/demandas");
  await page.reload({waitUntil:"domcontentloaded"});
  await page.locator('select[data-filter="status"]').selectOption("concluida");
@@ -1594,7 +1596,7 @@ await page.locator('a[data-route="reunioes"]').click();
  await page.locator("#admin-link").waitFor({state:"visible",timeout:10000});
  // Na tela de detalhes de uma concluída, a sessão Admin também é reconhecida fora da rota /admin.
  tasks.push({...task,id:"t-archived",title:"Demanda concluída de teste",
-   archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida",
+   archivedAt:new Date().toISOString(),status:"concluida",
    commissionDone:{videos:{at:"2026-11-10T18:00:00.000Z",by:"u1"}},
    userDone:{u1:{at:"2026-11-10T18:00:00.000Z",by:"u1"}}});
  // Atualizar o bootstrap: a concluída foi adicionada ao mock após o último carregamento.
@@ -1617,7 +1619,7 @@ await page.locator('a[data-route="reunioes"]').click();
  assert.equal(tasks.some(x=>x.id==="t-archived"),false,"Exclusão definitiva remove a arquivada");
  // Exclusão em lote de Concluídas para PETianos(as), Tutoria e Admin.
  const doneItems=[1,2,3].map(n=>({...task,id:"t-done-"+n,title:"Concluída "+n,
-   archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida",
+   archivedAt:new Date().toISOString(),status:"concluida",
    commissionDone:{videos:{at:"2026-11-10T18:00:00.000Z",by:"u1"}},
    userDone:{u1:{at:"2026-11-10T18:00:00.000Z",by:"u1"}}}));
  tasks.push(...doneItems);
