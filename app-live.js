@@ -2019,6 +2019,8 @@ function renderPersonalReminders(){
  const pending=data.tasks.filter(isMyPending).sort((a,b)=>String(taskDate(a)).localeCompare(String(taskDate(b))));
  const draft=state.reminderDraft||{},editing=state.reminderEditing!==false;
  const custom=draft.reminderType==="custom",mode=state.reminderRecurrence;
+ const editingItem=(state.reminderItems||[]).find(item=>item.id===state.reminderEditing);
+ const activeAlarms=(editingItem?.schedules||[]).filter(slot=>slot.alarmActive);
  const selectedTask=pending.find(task=>String(task.id)===String(draft.taskId||""));
  const selectableStages=reminderEligibleStages(selectedTask);
  const chosenStage=reminderStageFor(selectedTask,draft.taskStageId);
@@ -2026,6 +2028,7 @@ function renderPersonalReminders(){
  const formHtml=!editing?"":'<section class="card card-pad reminder-editor">'+
   '<div class="section-head"><div><h2>'+(state.reminderEditing==="new"?"Novo lembrete":"Editar lembrete")+'</h2><p>Escolha vários dias e horários para ser avisado (horário de Sergipe).</p></div>'+
   '<button type="button" class="button ghost" data-do="reminder-close">Fechar</button></div>'+
+  (activeAlarms.length?'<div class="reminder-active-panel"><strong>Alarmes em andamento</strong>'+activeAlarms.map(x=>'<div class="reminder-alarm-actions"><span>'+esc(editingItem.recurrence==="once"?textDate(x.at.slice(0,10))+" às "+x.at.slice(11,16):x.at)+'</span><button class="button ghost" type="button" data-do="reminder-alarm-confirm" data-id="'+esc(x.id)+'">Confirmar</button><button class="button ghost" type="button" data-do="reminder-alarm-snooze" data-id="'+esc(x.id)+'">Adiar 5 min</button></div>').join("")+'</div>':"")+
   '<form id="personal-reminder-form" class="register-form">'+
   '<label>Tipo de lembrete<select class="select" name="reminderType" id="reminder-type">'+
   opt("task","Uma das minhas pendências",custom?"custom":"task")+opt("custom","Personalizado (assunto pessoal)",custom?"custom":"task")+'</select></label>'+
@@ -2059,20 +2062,13 @@ function renderPersonalReminders(){
   '<span class="reminder-list-count">'+items.length+' '+(items.length===1?"lembrete":"lembretes")+'</span></div>'+
  (state.reminderLoadedFor!==me?.id?'<p class="field-hint">Carregando lembretes...</p>':
   items.length?'<div class="reminder-list-items">'+items.map(item=>{
-   const times=item.schedules||[],active=times.filter(x=>x.status!=="disparado");
+   const times=item.schedules||[];
    const dates=times.slice(0,3).map(x=>item.recurrence==="once"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(x.at||"")?
     textDate(x.at.slice(0,10))+" às "+x.at.slice(11,16):
     item.recurrence==="daily"?"Diariamente às "+x.at:
     ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"][x.weekday]+" às "+x.at).join(" · ");
-   const origin=item.taskId?(item.taskStageId?
-    "Etapa: "+(stages(data.tasks.find(t=>t.id===item.taskId)||{}).find(stage=>String(stage.id)===String(item.taskStageId))?.label||"Etapa da demanda"):
-    "Demanda vinculada"):"Lembrete pessoal";
-   return '<article class="reminder-list-row"><div class="reminder-list-icon">'+ico(item.taskId?"calendar":"bell")+'</div>'+
-    '<div class="reminder-list-info"><strong>'+esc(item.title)+'</strong><p class="reminder-list-dates">'+ico("clock")+' '+esc(dates)+'</p>'+
-    '<div class="reminder-list-meta"><span>'+esc(origin)+'</span><span>'+active.length+' '+(active.length===1?"horário ativo":"horários ativos")+'</span>'+
-    (item.alarmMinutes?'<span>Modo alarme · '+item.alarmMinutes+' min</span>':"")+
-    (item.autoDelete?'<span>Exclusão automática</span>':"")+'</div>'+
-    times.filter(x=>x.alarmActive).map(x=>'<div class="reminder-alarm-actions"><span>Alarme ativo</span><button class="button ghost" type="button" data-do="reminder-alarm-confirm" data-id="'+esc(x.id)+'">Confirmar</button><button class="button ghost" type="button" data-do="reminder-alarm-snooze" data-id="'+esc(x.id)+'">Adiar 5 min</button></div>').join("")+'</div>'+
+   return '<article class="reminder-list-row">'+
+    '<div class="reminder-list-info"><strong>'+esc(item.title)+'</strong><p class="reminder-list-dates">'+ico("clock")+' '+esc(dates)+'</p></div>'+
     '<div class="reminder-list-actions"><button type="button" class="button ghost reminder-edit-action" data-do="reminder-edit" data-id="'+esc(item.id)+'">'+ico("edit")+' <span>Editar</span></button>'+
     '<button type="button" class="button ghost reminder-delete-action" data-do="reminder-delete" data-id="'+esc(item.id)+'">'+ico("trash")+' <span>Excluir</span></button></div></article>';
   }).join("")+'</div>':'<p class="field-hint">Nenhum lembrete cadastrado. Crie seu primeiro aviso acima.</p>')+'</section>';
@@ -3850,6 +3846,7 @@ async function handleClick(e){
  }
  if(action==="reminder-alarm-confirm"||action==="reminder-alarm-snooze"){
   try{await request("/personal-reminders/alarm-action","POST",{slotId:tid,action:action.endsWith("confirm")?"confirm":"snooze"});
+   state.reminderEditing=false;state.reminderDraft=null;state.reminderSchedules=[];
    state.reminderLoadedFor=null;await loadPersonalReminders();setToast(action.endsWith("confirm")?"Lembrete confirmado.":"Lembrete adiado por 5 minutos.");
   }catch(error){setToast(error.message)}return;
  }
