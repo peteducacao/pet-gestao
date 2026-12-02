@@ -142,7 +142,7 @@ export async function deliverWebPush(db,sub,message){
  const res=await fetch(sub.endpoint,{
   method:"POST",
   headers:{"Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm",
-   "TTL":"86400","Authorization":await vapidAuthorization(db,sub.endpoint)},
+   "TTL":message.alarmToken?"60":"86400","Authorization":await vapidAuthorization(db,sub.endpoint)},
   body
  });
  if(res.ok)return {status:"accepted"};
