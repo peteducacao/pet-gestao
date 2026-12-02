@@ -147,14 +147,20 @@ public class MainActivity extends Activity {
                 && (path.equals("/pet-gestao") || path.startsWith("/pet-gestao/"));
     }
 
-    private void createNotificationChannel() {
+    private void createNotificationChannel() { configureNotificationChannel(this); }
+
+    static void configureNotificationChannel(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(PUSH_CHANNEL,
                     "Demandas e prazos", NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription("Novas demandas, prazos próximos e atrasos do PET Gestão");
             channel.enableVibration(true);
+            channel.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                    new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             NotificationManager manager = (NotificationManager)
-                    getSystemService(Context.NOTIFICATION_SERVICE);
+                    context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) manager.createNotificationChannel(channel);
         }
     }
