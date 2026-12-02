@@ -2011,7 +2011,8 @@ function renderReminderSlots(){
   (mode==="once"?'<label>Data e horário <input type="datetime-local" data-reminder-field="at" required value="'+esc(slot.at||reminderLocalValue())+'"></label>':
    (mode==="weekly"?'<label>Dia da semana<select class="select" data-reminder-field="weekday">'+days.map((d,n)=>opt(String(n),d,String(slot.weekday??1))).join("")+'</select></label>':"")+
    '<label>Horário <input type="time" data-reminder-field="time" value="'+esc(slot.time||"09:00")+'" required></label>')+
-  (state.reminderSchedules.length>1?'<button type="button" class="button ghost reminder-slot-remove" data-do="reminder-remove-time" data-index="'+i+'" aria-label="Remover horário">'+ico("trash")+'</button>':"")+'</div>').join("")+'</div>';
+  (state.reminderSchedules.length>1?'<button type="button" class="button ghost reminder-slot-remove" data-do="reminder-remove-time" data-index="'+i+'" aria-label="Remover horário">'+ico("trash")+'</button>':"")+'</div>').join("")+
+  '</div><button type="button" class="button ghost" data-do="reminder-add-time" '+(state.reminderSchedules.length>=20?"disabled":"")+'>'+ico("plus")+' Adicionar outro horário</button>';
 }
 function renderPersonalReminders(){
  if(!canWrite())return authRequired();
@@ -2023,7 +2024,7 @@ function renderPersonalReminders(){
  const chosenStage=reminderStageFor(selectedTask,draft.taskStageId);
  const headerHtml=header("Pessoal","Meus lembretes","Seus alarmes pessoais, sem alterar o cadastro das demandas.");
  const formHtml=!editing?"":'<section class="card card-pad reminder-editor">'+
-  '<div class="section-head"><div><h2>'+(state.reminderEditing==="new"?"Novo lembrete":"Editar lembrete")+'</h2><p>Escolha quando receber o lembrete (horário de Sergipe).</p></div>'+
+  '<div class="section-head"><div><h2>'+(state.reminderEditing==="new"?"Novo lembrete":"Editar lembrete")+'</h2><p>Escolha vários dias e horários para ser avisado (horário de Sergipe).</p></div>'+
   '<button type="button" class="button ghost" data-do="reminder-close">Fechar</button></div>'+
   '<form id="personal-reminder-form" class="register-form">'+
   '<label>Tipo de lembrete<select class="select" name="reminderType" id="reminder-type">'+
@@ -2042,7 +2043,7 @@ function renderPersonalReminders(){
     '<p class="reminder-stage-hint">Escolha a etapa em que vai atuar. O horário abaixo é apenas uma sugestão: você pode escolher o dia 28, por exemplo, e receber somente nesse dia, sem avisos deste lembrete nos dias anteriores.</p>':"")+
    (!pending.length?'<p class="field-hint">Você não possui pendências ativas. Use Personalizado para criar um aviso pessoal.</p>':""))+
   '<label>Repetir<select class="select" name="recurrence" id="reminder-recurrence">'+
-  [["once","Uma vez"],["daily","Todos os dias"],["weekly","Semanalmente"]].map(([v,l])=>opt(v,l,mode)).join("")+'</select></label>'+
+  [["once","Uma vez (um ou vários dias)"],["daily","Todos os dias"],["weekly","Semanalmente"]].map(([v,l])=>opt(v,l,mode)).join("")+'</select></label>'+
   renderReminderSlots()+
   (mode==="once"?"":'<label>Repetir até (opcional)<input type="date" name="repeatUntil" value="'+esc(draft.repeatUntil||"")+'"></label>')+
   '<label>Mensagem (opcional)<textarea name="message" maxlength="200" rows="2" placeholder="Se ficar vazio, o PET Gestão usa a mensagem padrão.">'+esc(draft.message||"")+'</textarea></label>'+
