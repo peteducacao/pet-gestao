@@ -5094,7 +5094,7 @@ function start(){
       response.user?.mustChangePassword!==me?.mustChangePassword)await reload();
   }catch{/* Sessões inválidas serão verificadas na próxima navegação ou recarga. */}
  }
- window.addEventListener("focus",()=>{syncBrowserSession();void refreshPermissionOnFocus()});
+ window.addEventListener("focus",()=>{syncBrowserSession();void refreshPermissionOnFocus();if(me&&routeParts().page==="meus-lembretes"&&state.reminderEditing===false)void loadPersonalReminders()});
  window.addEventListener("beforeunload",e=>{
    if(hasUnsavedTaskChanges()||hasUnsavedMeetingChanges()||hasUnsavedCronChanges()){e.preventDefault();e.returnValue="";}
  });
