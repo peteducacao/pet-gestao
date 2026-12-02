@@ -38,9 +38,15 @@ console.log("OK: tela de abertura, acessibilidade, estado inicial e atualizaçã
 const gradle=readFileSync("android-app/app/build.gradle","utf8");
 const version=gradle.match(/versionName\s+'([^']+)'/)?.[1];
 assert.ok(version,"Versão do APK definida.");
-assert.ok(html.includes('name="pet-gestao-version" content="'+version+'"'),"Versão web e APK sincronizadas nesta publicação.");
+const webVersion=html.match(/name="pet-gestao-version" content="([^"]+)"/)?.[1];
+assert.match(webVersion||"",/^\d+\.\d+\.\d+$/,"Versão web definida em formato semântico.");
+assert.match(version,/^\d+\.\d+\.\d+$/,"Versão do APK em formato semântico.");
+assert.ok(html.includes('nativeVersion===webVersion?"Versão "+nativeVersion:"APK "+nativeVersion+" · Web "+webVersion'),"Quando as versões diferem, a interface precisa distinguir o APK da versão web.");
 assert.equal((html.match(/data-pet-version>/g)||[]).length,2,"Versão aparece na abertura e no rodapé.");
-assert.ok(html.includes('Privacidade e dados pessoais</a> <span>·</span> <small class="pet-app-version"'),"Versão junto à privacidade.");
+const footer=html.match(/<footer class="footer">([\s\S]*?)<\/footer>/)?.[1]||"";
+assert.match(footer,/<div class="footer-brand"><strong>PET Educação<\/strong><span>Universidade Federal de Sergipe<\/span><\/div>/,"Identificação institucional em grupo próprio.");
+assert.match(footer,/<div class="footer-meta"><a class="footer-privacy" href="\.\/privacidade\.html"[^>]*>Privacidade e dados pessoais<\/a><small class="pet-app-version" data-pet-version>/,"Privacidade e versão organizadas sem separadores soltos.");
+assert.equal((footer.match(/data-pet-version>/g)||[]).length,1,"Rodapé possui uma única versão.");
 assert.match(html,/startup-splash-version\{[\s\S]*?bottom:calc\(16px \+ env\(safe-area-inset-bottom,0px\)\)/,"Versão discreta na parte inferior da abertura.");
 const activity=readFileSync("android-app/app/src/main/java/br/ufs/peteducacao/gestao/MainActivity.java","utf8");
 assert.ok(activity.includes('BuildConfig.VERSION_NAME'),"Android informa a versão instalada, sem confundir versão web com APK.");
