@@ -34,6 +34,9 @@ public class AppPushMessagingService extends FirebaseMessagingService {
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP |
                         Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (route != null) intent.putExtra("pet_route", route);
+        String slotId = data.get("slotId"), alarmToken = data.get("alarmToken");
+        boolean alarm = "personal_alarm".equals(data.get("kind")) && slotId != null && alarmToken != null
+                && slotId.matches("[a-fA-F0-9-]{36}") && alarmToken.matches("[a-fA-F0-9-]{36}");
         int requestCode = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
         PendingIntent pending = PendingIntent.getActivity(this, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -48,6 +51,13 @@ public class AppPushMessagingService extends FirebaseMessagingService {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(pending);
         NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) manager.notify(requestCode, builder.build());
+        if (alarm) {
+            builder.setSubText("Modo alarme");
+            builder.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Confirmar",
+                    AlarmActionReceiver.pending(this, slotId, alarmToken, "confirm")).build());
+            builder.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Adiar 5 min",
+                    AlarmActionReceiver.pending(this, slotId, alarmToken, "snooze")).build());
+            if (manager != null) manager.notify("personal_alarm_" + slotId, 1, builder.build());
+        } else if (manager != null) manager.notify(requestCode, builder.build());
     }
 }
