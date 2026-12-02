@@ -2045,7 +2045,7 @@ function renderPersonalReminders(){
      '</span></div></div>':"")+
     '<p class="reminder-stage-hint">Escolha a etapa em que vai atuar. O horário abaixo é apenas uma sugestão: você pode escolher o dia 28, por exemplo, e receber somente nesse dia, sem avisos deste lembrete nos dias anteriores.</p>':"")+
    (!pending.length?'<p class="field-hint">Você não possui pendências ativas. Use Personalizado para criar um aviso pessoal.</p>':""))+
-  '<label>Repetir<select class="select" name="recurrence" id="reminder-recurrence">'+
+  '<label '+(draft.alarmMinutes?'hidden style="display:none"':"")+'>Repetir<select class="select" name="recurrence" id="reminder-recurrence">'+
   [["once","Uma vez (um ou vários dias)"],["daily","Todos os dias"],["weekly","Semanalmente"]].map(([v,l])=>opt(v,l,mode)).join("")+'</select></label>'+
   renderReminderSlots()+
   (mode==="once"?"":'<label>Repetir até (opcional)<input type="date" name="repeatUntil" value="'+esc(draft.repeatUntil||"")+'"></label>')+
