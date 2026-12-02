@@ -5996,3 +5996,23 @@ body.history-drawer-open{overflow:hidden}
 }
 
 .footer .pet-app-version{font-size:inherit;font-weight:400;color:inherit;white-space:nowrap}
+
+/* Atalhos da Visão geral: mantém o desenho atual, com resposta ao toque e ao teclado. */
+#screen .dashboard-stat-link{cursor:pointer;text-decoration:none;text-align:left;transition:transform .16s ease,box-shadow .16s ease;touch-action:manipulation}
+@media(hover:hover){#screen .dashboard-stat-link:hover{transform:translateY(-2px);box-shadow:0 8px 22px #49367b22}}
+#screen .dashboard-stat-link:active{transform:scale(.98)}
+#screen .dashboard-stat-link:focus-visible{outline:3px solid #9275dc;outline-offset:3px}
+/* Rodapé institucional: informações, privacidade e versão em grupos próprios. */
+.main-column>.footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px;padding:20px 28px;color:#686477;border-top:1px solid #e7e3ee;background:transparent;text-align:left;font-size:12px;line-height:1.5}
+.footer .footer-brand{display:flex;flex-direction:column;gap:2px}
+.footer .footer-brand strong{font-size:13px;font-weight:700;color:#51446e}
+.footer .footer-brand span{margin:0;color:inherit}
+.footer .footer-meta{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.footer .footer-privacy{color:#6945b4;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.footer .pet-app-version{display:block;color:#716b80;font-size:11px;white-space:normal}
+@media(max-width:680px){
+ .main-column>.footer{flex-direction:column;align-items:center;gap:10px;padding:18px 16px;text-align:center}
+ .footer .footer-meta{flex-direction:column;gap:7px}
+ .footer .footer-privacy{padding:4px 8px}
+}
+@media(prefers-reduced-motion:reduce){#screen .dashboard-stat-link{transition:none}}
