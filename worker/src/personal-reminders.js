@@ -2,6 +2,10 @@
 // Datas civis calculadas para Sergipe (UTC-3). Reprocessamentos não repetem horários concluídos.
 import {pushWithoutMinuteDuplicates} from "./push-collision.js";
 const now=()=>new Date().toISOString();
+// O cron executa a cada minuto. Usar o início do minuto evita perder a próxima execução por milissegundos de diferença.
+export function nextAlarmMinute(minutes,instant=Date.now()){
+ return new Date((Math.floor(instant/60000)+minutes)*60000).toISOString();
+}
 const asJson=(v,f)=>{try{return JSON.parse(v||"")}catch{return f}};
 const fail=(message,status=400)=>{const e=new Error(message);e.status=status;throw e};
 const DATE=/^\d{4}-\d{2}-\d{2}$/, TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
@@ -257,7 +261,7 @@ export async function processPersonalReminders(env){
     continue;
    }
    if(alarmMinutes){
-    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+alarmMinutes*60000).toISOString(),now(),now(),slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(nextAlarmMinute(alarmMinutes),now(),now(),slot.id).run();
    }else await finishReminderSlot(db,slot);
   }catch(error){
    console.error("PET Gestão — falha no lembrete pessoal:",String(error?.message||error).slice(0,150));

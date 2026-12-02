@@ -307,6 +307,10 @@ try{
  assert.equal(await page.locator('#personal-reminder-form .reminder-channels').count(),0,"Dispositivos são definidos pela conexão da conta");
  assert.equal(await page.locator('[name="alarmMinutes"]').count(),0,"Intervalo aparece só no modo alarme");
  await page.locator(".reminder-alarm-switch").click();
+ assert.equal(await page.locator("#reminder-recurrence").isVisible(),false,"Repetir desaparece no modo alarme.");
+ await page.locator(".reminder-alarm-switch").click();
+ assert.equal(await page.locator("#reminder-recurrence").isVisible(),true,"Repetir volta quando alarme desligado.");
+ await page.locator(".reminder-alarm-switch").click();
  await page.locator('[name="alarmMinutes"]').selectOption("2");
  assert.match(await page.locator(".reminder-auto-toggle span").innerText(),/após confirmar/);
  await page.locator('[data-do="reminder-add-time"]').click();

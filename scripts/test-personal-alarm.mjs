@@ -30,6 +30,7 @@ assert.equal(deliveries[0].message.kind,"personal_alarm");
 assert.equal(deliveries[0].message.alarmToken,slot.alarm_token);
 assert.equal(slot.status,"pendente");
 assert.ok(Date.parse(slot.next_at)>Date.now());
+assert.equal(Date.parse(slot.next_at)%60000,0,"Repetição alinhada ao cron, sem atraso acumulado.");
 const list=(await api.listPersonalReminders(db,owner)).items[0];
 assert.equal(list.alarmMinutes,1);assert.equal(list.schedules[0].alarmActive,true);
 assert.equal(list.schedules[0].alarm_token,undefined);
@@ -65,3 +66,29 @@ await api.personalAlarmAction(db,owner,{slotId:slot.id,action:"confirm"});
 assert.ok(sqlite.prepare("SELECT * FROM personal_reminders WHERE id=?").get(kept.id));
 assert.equal(sqlite.prepare("SELECT status FROM personal_reminder_times WHERE id=?").get(slot.id).status,"disparado");
 console.log("Confirmação sem exclusão automática preserva o histórico.");
+
+const tick=Date.parse("2026-12-02T05:10:47.891Z");
+for(const minutes of [1,2,5,10,15,30]){
+ assert.equal(api.nextAlarmMinute(minutes,tick),new Date(Date.parse("2026-12-02T05:10:00Z")+minutes*60000).toISOString());
+}
+assert.equal(api.nextAlarmMinute(1,tick),"2026-12-02T05:11:00.000Z");
+// Sem clicar em adiar ou confirmar: três execuções de cron consecutivas.
+const originalNow=Date.now,OriginalDate=globalThis.Date;
+let clock=Date.parse("2026-12-02T05:10:32.000Z");
+globalThis.Date=class extends OriginalDate{
+ constructor(...args){super(...(args.length?args:[clock]));}
+ static now(){return clock;}
+};
+try{
+ sqlite.prepare("DELETE FROM personal_reminders").run();
+ const item=await api.savePersonalReminder(db,owner,{...base,schedules:[{at:"2026-12-02T02:11"}],alarmMinutes:1});
+ const initial=deliveries.length;
+ for(const time of ["2026-12-02T05:11:37Z","2026-12-02T05:12:04Z","2026-12-02T05:13:21Z"]){
+  clock=OriginalDate.parse(time);
+  await api.processPersonalReminders(env);
+ }
+ assert.equal(deliveries.length-initial,3,"Um envio a cada minuto mesmo com variação do horário de execução.");
+ const row=sqlite.prepare("SELECT next_at FROM personal_reminder_times WHERE reminder_id=?").get(item.id);
+ assert.equal(row.next_at,"2026-12-02T05:14:00.000Z");
+}finally{globalThis.Date=OriginalDate;}
+console.log("Repetições consecutivas sem confirmação ou adiamento verificadas.");
