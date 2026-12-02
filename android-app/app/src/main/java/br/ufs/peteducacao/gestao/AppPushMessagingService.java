@@ -40,6 +40,7 @@ public class AppPushMessagingService extends FirebaseMessagingService {
         int requestCode = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
         PendingIntent pending = PendingIntent.getActivity(this, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        MainActivity.configureNotificationChannel(this);
         Notification.Builder builder = new Notification.Builder(this, "pet_gestao_avisos")
                 .setSmallIcon(R.drawable.ic_stat_notification)
                 .setContentTitle(title)
@@ -67,7 +68,12 @@ public class AppPushMessagingService extends FirebaseMessagingService {
                     AlarmActionReceiver.pending(this, slotId, alarmToken, "confirm")).build());
             builder.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_recent_history), "Adiar 5 min",
                     AlarmActionReceiver.pending(this, slotId, alarmToken, "snooze")).build());
-            if (manager != null) manager.notify("personal_alarm_" + slotId, 1, builder.build());
+            if (manager != null) {
+                // Uma nova entrega deve alertar, não apenas atualizar silenciosamente o cartão anterior.
+                String tag = "personal_alarm_" + slotId;
+                manager.cancel(tag, 1);
+                manager.notify(tag, 1, builder.build());
+            }
         } else if (manager != null) manager.notify(requestCode, builder.build());
     }
 }
