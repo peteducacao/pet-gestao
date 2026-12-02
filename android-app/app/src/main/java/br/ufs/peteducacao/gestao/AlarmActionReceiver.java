@@ -18,12 +18,41 @@ import org.json.JSONObject;
 public class AlarmActionReceiver extends BroadcastReceiver {
     static PendingIntent pending(Context context, String slotId, String token, String action) {
         Intent intent = new Intent(context, AlarmActionReceiver.class);
-        intent.setData(Uri.parse("petgestao://alarm/" + slotId + "/" + action));
+        intent.setData(Uri.parse("petgestao://alarm/" + slotId + "/" + token + "/" + action));
         intent.putExtra("slotId", slotId);
         intent.putExtra("token", token);
         intent.putExtra("action", action);
         return PendingIntent.getBroadcast(context, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    static boolean isActive(Context context, String slotId, String token) {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL("https://pet-gestao.pet-educacao.workers.dev/api/v1/personal-reminders/alarm-action");
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(2500);
+            connection.setReadTimeout(2500);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setDoOutput(true);
+            byte[] bytes = new JSONObject().put("slotId", slotId).put("token", token)
+                    .put("action", "check").toString().getBytes(StandardCharsets.UTF_8);
+            try (java.io.OutputStream out = connection.getOutputStream()) { out.write(bytes); }
+            if (connection.getResponseCode() != 200) return false;
+            try (java.io.InputStream input = connection.getInputStream()) {
+                java.io.ByteArrayOutputStream result = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[512];
+                int read;
+                while ((read = input.read(buffer)) != -1 && result.size() < 4096) result.write(buffer, 0, read);
+                return new JSONObject(result.toString("UTF-8")).optBoolean("active", false);
+            }
+        } catch (Exception ignored) {
+            // Não mostrar um aviso possivelmente cancelado; o próximo ciclo tenta de novo.
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
     @Override public void onReceive(Context context, Intent intent) {
         String slotId = intent.getStringExtra("slotId"), token = intent.getStringExtra("token"),

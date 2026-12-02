@@ -14,7 +14,8 @@ sqlite.exec(`
 sqlite.exec(await readFile(new URL("../worker/migrations/0200_personal_alarm.sql",import.meta.url),"utf8"));
 const db={prepare(sql){let args=[];return {bind(...v){args=v;return this},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {results:sqlite.prepare(sql).all(...args)}},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}}}}},async batch(statements){for(const statement of statements)await statement.run()}};
 const deliveries=[];
-globalThis.__alarmPush=async(_env,targets,message)=>{deliveries.push({targets,message});return {android:targets.android.length,pc:targets.pc.length,skipped:{android:0,pc:0}}};
+let failDelivery=false;
+globalThis.__alarmPush=async(_env,targets,message,dedupe)=>{deliveries.push({targets,message,dedupe});return {android:failDelivery?0:targets.android.length,pc:failDelivery?0:targets.pc.length,skipped:{android:0,pc:0}}};
 const source=(await readFile(new URL("../worker/src/personal-reminders.js",import.meta.url),"utf8")).replace('import {pushWithoutMinuteDuplicates} from "./push-collision.js";','const pushWithoutMinuteDuplicates=globalThis.__alarmPush;');
 const api=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 const owner={id:"owner"},env={DB:db},future=new Date(Date.now()+3600000-10800000).toISOString().slice(0,16);
@@ -92,3 +93,52 @@ try{
  assert.equal(row.next_at,"2026-12-02T05:14:00.000Z");
 }finally{globalThis.Date=OriginalDate;}
 console.log("Repetições consecutivas sem confirmação ou adiamento verificadas.");
+
+// Reproduzir o caso real: alarme a cada 2 min, adiar 5 min, uma falha transitória,
+// retomar a frequência original e confirmar. Não forçar next_at artificialmente.
+clock=OriginalDate.parse("2026-12-02T06:00:00Z");
+globalThis.Date=class extends OriginalDate{
+ constructor(...args){super(...(args.length?args:[clock]));}
+ static now(){return clock;}
+};
+try{
+ sqlite.prepare("DELETE FROM personal_reminders").run();
+ const item=await api.savePersonalReminder(db,owner,{...base,alarmMinutes:2,schedules:[{at:"2026-12-02T03:01"}]});
+ const row=()=>sqlite.prepare("SELECT * FROM personal_reminder_times WHERE reminder_id=?").get(item.id);
+ const start=deliveries.length;
+ const run=async(time)=>{clock=OriginalDate.parse(time);await api.processPersonalReminders(env);};
+ await run("2026-12-02T06:01:02Z");
+ assert.equal(deliveries.length,start+1);
+ const firstToken=row().alarm_token;
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"check"})).active,true);
+ clock=OriginalDate.parse("2026-12-02T06:01:15Z");
+ await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"snooze"});
+ assert.notEqual(row().alarm_token,firstToken);
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"check"})).active,false,"Push anterior ao adiamento não deve aparecer.");
+ assert.equal(row().next_at,"2026-12-02T06:06:15.000Z");
+ for(const min of ["02","03","04","05","06"])await run("2026-12-02T06:"+min+":02Z");
+ assert.equal(deliveries.length,start+1,"Nenhum alerta durante o adiamento.");
+ failDelivery=true;
+ await run("2026-12-02T06:07:02Z");
+ assert.equal(deliveries.length,start+2,"Retoma após o adiamento.");
+ assert.equal(row().retry_after,"2026-12-02T06:08:00.000Z","Falha não silencia alarme por 10 a 360 minutos.");
+ failDelivery=false;
+ await run("2026-12-02T06:08:03Z");
+ assert.equal(deliveries.length,start+3);
+ assert.equal(row().attempts,0);
+ assert.equal(row().next_at,"2026-12-02T06:10:00.000Z");
+ await run("2026-12-02T06:09:02Z");assert.equal(deliveries.length,start+3);
+ await run("2026-12-02T06:10:02Z");assert.equal(deliveries.length,start+4);
+ assert.notEqual(deliveries[start+2].dedupe,deliveries[start+3].dedupe);
+ const finalSlot=row();
+ await api.personalAlarmAction(db,null,{slotId:finalSlot.id,token:finalSlot.alarm_token,action:"confirm"});
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:finalSlot.id,token:finalSlot.alarm_token,action:"check"})).active,false);
+ await run("2026-12-02T06:12:02Z");
+ assert.equal(deliveries.length,start+4);assert.equal(row(),undefined);
+ const deleted=await api.savePersonalReminder(db,owner,{...base,alarmMinutes:2,schedules:[{at:"2026-12-02T03:13"}]});
+ await run("2026-12-02T06:13:02Z");
+ const deletedSlot=sqlite.prepare("SELECT * FROM personal_reminder_times WHERE reminder_id=?").get(deleted.id);
+ await api.deletePersonalReminder(db,owner,deleted.id);
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:deletedSlot.id,token:deletedSlot.alarm_token,action:"check"})).active,false,"Mensagem atrasada de lembrete excluído é descartada.");
+}finally{globalThis.Date=OriginalDate;failDelivery=false;}
+console.log("OK: 2 min, adiar 5 min, falha de entrega, retomar em 1 min, voltar a 2 min e confirmar.");

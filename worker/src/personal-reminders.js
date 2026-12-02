@@ -195,7 +195,14 @@ async function finishReminderSlot(db,slot){
 }
 export async function personalAlarmAction(db,user,input){
  const action=input?.action,slotId=String(input?.slotId||""),token=String(input?.token||"");
- if(!["confirm","snooze"].includes(action)||! /^[a-f0-9-]{36}$/i.test(slotId))fail("Ação inválida.");
+ if(!["confirm","snooze","check"].includes(action)||! /^[a-f0-9-]{36}$/i.test(slotId))fail("Ação inválida.");
+ // Validação de entrega antes de exibir: mensagens enfileiradas não podem ressuscitar
+ // lembretes excluídos, confirmados ou adiados. Não expõe título nem dados pessoais.
+ if(action==="check"){
+  if(!/^[a-f0-9-]{36}$/i.test(token))return {active:false};
+  const active=await db.prepare("SELECT 1 AS yes FROM personal_reminder_times t JOIN personal_reminders r ON r.id=t.reminder_id WHERE t.id=? AND t.alarm_token=? AND t.status IN ('pendente','processando') AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id=r.user_id AND s.expires_at>?)").bind(slotId,token,now()).first();
+  return {active:!!active};
+ }
  if(!user&&!/^[a-f0-9-]{36}$/i.test(token))fail("Ação inválida.",403);
  const row=await db.prepare("SELECT t.*,r.user_id,r.recurrence,r.repeat_until,r.auto_delete,r.id AS parent_id FROM personal_reminder_times t JOIN personal_reminders r ON r.id=t.reminder_id WHERE t.id=?").bind(slotId).first();
  if(!row) return {ok:true,alreadyFinished:true};
@@ -248,8 +255,8 @@ export async function processPersonalReminders(env){
    if(channels.android||channels.pc){
     const push=await pushWithoutMinuteDuplicates(env,{
      android:channels.android?[slot.user_id]:[],pc:channels.pc?[slot.user_id]:[]
-    },{title,body:message.slice(0,220),route,kind:alarmMinutes?"personal_alarm":"personal",taskId:alarmMinutes?slot.id:(slot.task_id||slot.parent_id),noticeId:slot.id,...(alarmMinutes?{alarmToken,alarmMinutes,slotId:slot.id}:{})},
-    "personal|"+slot.id+"|"+slot.next_at);
+    },{title,body:message.slice(0,220),route,kind:alarmMinutes?"personal_alarm":"personal",taskId:alarmMinutes?slot.id:(slot.task_id||slot.parent_id),noticeId:slot.id,...(alarmMinutes?{alarmToken,alarmMinutes,slotId:slot.id,alarmSentAt:String(Date.now())}:{})},
+    "personal|"+slot.id+"|"+slot.next_at+(alarmMinutes?"|"+alarmToken+"|"+Math.floor(Date.now()/60000):""));
     Object.assign(results,push);
    }
    // Colisão no mesmo minuto já implica que houve uma notificação aceita.
@@ -257,15 +264,15 @@ export async function processPersonalReminders(env){
    if(!success){
     // Sem dispositivo conectado ou falha temporária: manter e tentar novamente.
     // Não usar Gmail para alarmes pessoais.
-    await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+Math.min(360,10*Math.max(1,slot.attempts+1))*60000).toISOString(),now(),slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(alarmMinutes?nextAlarmMinute(1):new Date(Date.now()+Math.min(360,10*Math.max(1,slot.attempts+1))*60000).toISOString(),now(),slot.id).run();
     continue;
    }
    if(alarmMinutes){
-    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(nextAlarmMinute(alarmMinutes),now(),now(),slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,attempts=0,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(nextAlarmMinute(alarmMinutes),now(),now(),slot.id).run();
    }else await finishReminderSlot(db,slot);
   }catch(error){
    console.error("PET Gestão — falha no lembrete pessoal:",String(error?.message||error).slice(0,150));
-   await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+600000).toISOString(),now(),slot.id).run().catch(()=>{});
+   await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(Number(asJson(slot.channels,{}).alarmMinutes||0)?nextAlarmMinute(1):new Date(Date.now()+600000).toISOString(),now(),slot.id).run().catch(()=>{});
   }
  }
 }
