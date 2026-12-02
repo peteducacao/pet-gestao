@@ -152,7 +152,7 @@ await move("#/demandas");
 // A exclusão de concluídas precisa aparecer para Tutoria e PETianos(as),
 // mesmo quando a conta não possui o escopo administrativo.
 tasks.push({...tasks[0],id:"concluida-visibilidade-cargos",
- title:"Concluída visível ao PET",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"});
+ title:"Concluída visível ao PET",archivedAt:new Date().toISOString(),status:"concluida"});
 const selectCompleted=()=>{const el=document.querySelector('select[data-filter="status"]');el.value="concluida";el.dispatchEvent(new window.Event("change",{bubbles:true}));};
 selectCompleted();await wait();
 assert.ok(document.querySelector('[data-do="archive-selection-open"]'),"Tutoria encontra Excluir demandas em Concluídas");
@@ -655,8 +655,8 @@ assert.equal(document.querySelector("#account-delete-dialog")?.hidden,true,
   "Cancelar volta ao perfil sem apagar a conta");
 assert.equal(user.role,"tutor","Cancelar preserva sessão e perfil");
 // No modo Concluídas, todas as contas editoras têm exclusão em lote.
-tasks.push({...tasks[0],id:"t-archive-bulk-1",title:"Concluída A",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"},
- {...tasks[0],id:"t-archive-bulk-2",title:"Concluída B",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"});
+tasks.push({...tasks[0],id:"t-archive-bulk-1",title:"Concluída A",archivedAt:new Date().toISOString(),status:"concluida"},
+ {...tasks[0],id:"t-archive-bulk-2",title:"Concluída B",archivedAt:new Date().toISOString(),status:"concluida"});
 await move("#/demandas");
 const archivedStatusSelect=document.querySelector('[data-filter="status"]');
 assert.ok(archivedStatusSelect,"Filtro de situação disponível");
