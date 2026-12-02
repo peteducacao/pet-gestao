@@ -110,9 +110,11 @@ try{
  await run("2026-12-02T06:01:02Z");
  assert.equal(deliveries.length,start+1);
  const firstToken=row().alarm_token;
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"check"})).active,true);
  clock=OriginalDate.parse("2026-12-02T06:01:15Z");
  await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"snooze"});
  assert.notEqual(row().alarm_token,firstToken);
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:row().id,token:firstToken,action:"check"})).active,false,"Push anterior ao adiamento não deve aparecer.");
  assert.equal(row().next_at,"2026-12-02T06:06:15.000Z");
  for(const min of ["02","03","04","05","06"])await run("2026-12-02T06:"+min+":02Z");
  assert.equal(deliveries.length,start+1,"Nenhum alerta durante o adiamento.");
@@ -128,8 +130,15 @@ try{
  await run("2026-12-02T06:09:02Z");assert.equal(deliveries.length,start+3);
  await run("2026-12-02T06:10:02Z");assert.equal(deliveries.length,start+4);
  assert.notEqual(deliveries[start+2].dedupe,deliveries[start+3].dedupe);
- await api.personalAlarmAction(db,null,{slotId:row().id,token:row().alarm_token,action:"confirm"});
+ const finalSlot=row();
+ await api.personalAlarmAction(db,null,{slotId:finalSlot.id,token:finalSlot.alarm_token,action:"confirm"});
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:finalSlot.id,token:finalSlot.alarm_token,action:"check"})).active,false);
  await run("2026-12-02T06:12:02Z");
  assert.equal(deliveries.length,start+4);assert.equal(row(),undefined);
+ const deleted=await api.savePersonalReminder(db,owner,{...base,alarmMinutes:2,schedules:[{at:"2026-12-02T03:13"}]});
+ await run("2026-12-02T06:13:02Z");
+ const deletedSlot=sqlite.prepare("SELECT * FROM personal_reminder_times WHERE reminder_id=?").get(deleted.id);
+ await api.deletePersonalReminder(db,owner,deleted.id);
+ assert.equal((await api.personalAlarmAction(db,null,{slotId:deletedSlot.id,token:deletedSlot.alarm_token,action:"check"})).active,false,"Mensagem atrasada de lembrete excluído é descartada.");
 }finally{globalThis.Date=OriginalDate;failDelivery=false;}
 console.log("OK: 2 min, adiar 5 min, falha de entrega, retomar em 1 min, voltar a 2 min e confirmar.");
