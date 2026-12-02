@@ -18,7 +18,7 @@ import org.json.JSONObject;
 public class AlarmActionReceiver extends BroadcastReceiver {
     static PendingIntent pending(Context context, String slotId, String token, String action) {
         Intent intent = new Intent(context, AlarmActionReceiver.class);
-        intent.setData(Uri.parse("petgestao://alarm/" + slotId + "/" + action));
+        intent.setData(Uri.parse("petgestao://alarm/" + slotId + "/" + token + "/" + action));
         intent.putExtra("slotId", slotId);
         intent.putExtra("token", token);
         intent.putExtra("action", action);
