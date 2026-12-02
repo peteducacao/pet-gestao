@@ -1965,7 +1965,7 @@ async function loadPersonalReminders(){
   if(me?.id!==id)return;
   state.reminderItems=data.items||[];
   state.reminderLoadedFor=id;
-  if(routeParts().page==="meus-lembretes")render();
+  if(routeParts().page==="meus-lembretes"){if(state.reminderEditing!==false)captureReminderEditor();render();}
  }catch(error){setToast("Não foi possível carregar os lembretes: "+error.message)}
  finally{state.reminderLoading=false}
 }
@@ -5211,6 +5211,7 @@ function start(){
  document.addEventListener("submit",e=>handleSubmit(e));
  document.addEventListener("input",e=>{
    const el=e.target;
+   if(el?.closest?.("#personal-reminder-form")&&el.matches("input[name=title],textarea[name=message],input[data-reminder-field],input[name=repeatUntil]"))captureReminderEditor();
    if(el?.id==="admin-user-search"){filterAdminUsers();return}
    if(el?.matches?.('#commission-form input[name="name"]')){
      const image=$("#commission-form input[name='imageData']"),preview=$("#commission-image-preview");
