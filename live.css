@@ -5982,3 +5982,15 @@ body.history-drawer-open{overflow:hidden}
 .reminder-alarm-interval{display:grid;gap:6px}
 .reminder-alarm-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
 .reminder-alarm-actions>span{font-size:.8rem;color:#6726b8;font-weight:600}
+
+/* Lista de lembretes: título e horários, sem etiquetas ou ações empilhadas. */
+#screen .reminder-list-row{grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px}
+#screen .reminder-list-info{gap:5px;min-width:0}
+#screen .reminder-list-actions{padding-left:0;width:auto;grid-column:auto}
+#screen .reminder-active-panel{border:1px solid #e8ddf6;border-radius:12px;padding:12px;margin-bottom:14px}
+#screen .reminder-active-panel .reminder-alarm-actions{margin-top:8px}
+@media(max-width:600px){
+ #screen .reminder-list-row{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+ #screen .reminder-list-actions{grid-column:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+ #screen .reminder-list-actions .button{min-width:0;min-height:41px;width:100%}
+}

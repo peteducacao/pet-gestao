@@ -364,7 +364,13 @@ try{
  assert.equal(personalMockItems.at(-1).taskId,"t2","Lembrete de demanda usa somente minhas pendências");
  assert.equal(personalMockItems.at(-1).taskStageId,"postagem-propria-ci","Persistência da etapa de responsabilidade.");
  assert.deepEqual(personalMockItems.at(-1).schedules.map(x=>x.at),[chosenAt],"Apenas o horário escolhido será notificado, sem aviso do prazo inicial.");
- assert.ok((await page.locator(".reminder-list-row").filter({hasText:"Postagem"}).count())>0,"Lista identifica a etapa vinculada.");
+ assert.equal(await page.locator(".reminder-list-meta").count(),0,"Cartões sem etiquetas.");
+ assert.equal(await page.locator(".reminder-list-row .reminder-alarm-actions").count(),0,"Ações do alarme não poluem os cartões.");
+ assert.equal(await page.locator(".reminder-list-row .reminder-list-icon").count(),0,"Sem ícone lateral desnecessário.");
+ assert.ok((await page.locator(".reminder-list-row").last().innerText()).includes(chosenAt.slice(11,16)),"Cartão mostra o horário escolhido.");
+ await page.locator(".reminder-list-row").last().locator('[data-do="reminder-edit"]').click();
+ assert.equal(await page.locator("#reminder-stage").inputValue(),"postagem-propria-ci","Etapa continua disponível na edição.");
+ await page.locator('[data-do="reminder-close"]').last().click();
  assert.equal(await page.locator(".reminder-list-row").count(),2,"Lembretes cadastrados aparecem na lista pessoal");
  // Conferência no simulador móvel: ações centralizadas e leitura de cartões sem overflow.
  for(const width of [320,360,390,414]){
@@ -385,6 +391,7 @@ try{
   assert.ok(listLayouts.every(item=>item.actionRight<=item.rowRight+2),"Editar e Excluir permanecem no cartão em "+width+"px");
   assert.ok(listLayouts.every(item=>item.buttons.length===2&&item.buttons.every(b=>b.rect.height>=39)),
    "Ações legíveis e tocáveis no celular em "+width+"px");
+  assert.ok(listLayouts.every(item=>Math.abs(item.centers[0].y-item.centers[1].y)<2),"Editar e Excluir lado a lado em "+width+"px");
  }
  await page.setViewportSize(initialViewport);
 
