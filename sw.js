@@ -1,5 +1,5 @@
 // Armazena somente arquivos estáticos públicos. Nunca armazena API, conta ou anexos.
-const CACHE_NAME="pet-gestao-public-shell-v20261122-cron-fields-optional-v24";
+const CACHE_NAME="pet-gestao-public-shell-v20261202-personal-alarm-v25";
 const FILES=["./","./index.html","./styles.css","./live.css","./app-live.js",
  "./site.webmanifest","./assets/gestao-icon.svg","./assets/favicon.svg",
  "./assets/pet-gestao-180.png","./assets/pet-gestao-192.png","./assets/pet-gestao-512.png",
@@ -47,18 +47,27 @@ self.addEventListener("push",event=>{
   const route=String(payload.route||"/inicio");
   const safe=/^\/(?:inicio|atividade\/[A-Za-z0-9_-]{1,100}|minhas-pendencias|meus-lembretes|cronograma)$/.test(route)?route:"/inicio";
   const url=new URL("./#"+safe,self.registration.scope).href;
+  const alarm=payload.kind==="personal_alarm"&&/^[a-f0-9-]{36}$/i.test(payload.alarmToken||"")&&/^[a-f0-9-]{36}$/i.test(payload.slotId||"");
   await self.registration.showNotification(title,{
    body:message,
    icon:new URL("./assets/pet-gestao-192.png",self.registration.scope).href,
    badge:new URL("./assets/pet-gestao-192.png",self.registration.scope).href,
    tag:"pet-gestao-"+String(payload.kind||"aviso")+"-"+safe+"-"+String(payload.noticeId||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,60),
-   data:{url}
+   ...(alarm?{renotify:true,actions:[{action:"confirm",title:"Confirmar"},{action:"snooze",title:"Adiar 5 min"}]}:{}),
+   data:{url,...(alarm?{slotId:payload.slotId,token:payload.alarmToken}:{})}
   });
  })());
 });
 self.addEventListener("notificationclick",event=>{
- event.notification.close();
  event.waitUntil((async()=>{
+  const data=event.notification.data||{};
+  if(data.token&&["confirm","snooze"].includes(event.action)){
+   try{
+    const response=await fetch("https://pet-gestao.pet-educacao.workers.dev/api/v1/personal-reminders/alarm-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slotId:data.slotId,token:data.token,action:event.action})});
+    if(response.ok){event.notification.close();return;}
+   }catch{}
+  }
+  event.notification.close();
   const target=event.notification.data?.url||new URL("./#/inicio",self.registration.scope).href;
   const windows=await clients.matchAll({type:"window",includeUncontrolled:true});
   for(const tab of windows){
