@@ -58,7 +58,7 @@ const previousToken=readSessionToken(tokenKey),previousAdminToken=readSessionTok
 let token=previousToken||previousAdminToken,data={tasks:[],users:[],committees:[],meetings:[],events:[],history:[],settings:{}},me=null,regularMe=null;
 if(!previousToken&&previousAdminToken)saveSessionToken(tokenKey,previousAdminToken,Boolean(localStorage.getItem(adminTokenKey)));
 forgetSessionToken(adminTokenKey);
-const state={presentationPrefs:null,presentationDraft:null,presentationLoading:false,pushData:null,webPushData:null,webPushHere:false,noticePrefs:null,noticeDraft:null,noticeDirty:false,reminderItems:[],reminderLoadedFor:null,cronItems:[],cronLoadedYear:null,cronLoading:false,cronYear:current.getFullYear(),cronMonth:current.getMonth(),cronFilter:'cronograma',cronView:'lista',cronCalendarMode:'mes',cronSelectedDay:null,cronEditing:null,cronReminder:null,cronDetails:null,quickNavPrefs:null,quickNavDraft:null,adminReportView:'cronograma',adminReportYear:current.getFullYear(),adminReportCommission:'todos',adminReportUser:'todos',adminReportData:null,adminReportLoadedYear:null,adminReportLoading:false,adminOverviewData:null,adminOverviewLoadedYear:null,adminOverviewLoading:false,adminOverviewError:'',reminderLoading:false,reminderEditing:false,reminderRecurrence:"once",reminderSchedules:[],reminderDraft:null,templateChannel:"email",accountTab:"perfil",adminTab:"painel",adminMenuOpen:false,authTransition:false,commissionAction:null,mailItems:[],mailConnection:null,mailMonitorOpen:false,adminStorage:null,adminStorageLoading:false,adminStorageCheckedFor:null,adminStorageError:"",year:current.getFullYear(),month:current.getMonth(),week:0,mode:"mensal",committeeWeek:0,assignmentScope:"usuarios",selectedUsers:new Set(),selectedCommissions:new Set(),taskFormId:null,mailAudience:"todos",mailScheduled:false,selectedStatus:"pendente",mailFiles:[],taskFiles:[],statusFilter:"todas",conclusionKind:"todas",commissionStatusFilter:"todas",mineStatusFilter:"todas",meetingView:"todas",templateKind:"create",deadlineTemplateKind:"due_soon",templateDrafts:{},previousRoute:"#/inicio",archiveDeleteMode:false,archiveSelectedIds:new Set()};
+const state={presentationPrefs:null,presentationDraft:null,presentationLoading:false,pushData:null,webPushData:null,webPushHere:false,noticePrefs:null,noticeDraft:null,noticeDirty:false,reminderItems:[],reminderLoadedFor:null,cronItems:[],cronLoadedYear:null,cronLoading:false,cronYear:current.getFullYear(),cronMonth:current.getMonth(),cronFilter:'cronograma',cronView:'lista',cronCalendarMode:'mes',cronSelectedDay:null,cronEditing:null,cronReminder:null,cronDetails:null,quickNavPrefs:null,quickNavDraft:null,adminReportView:'cronograma',adminReportYear:current.getFullYear(),adminReportCommission:'todos',adminReportUser:'todos',adminReportData:null,adminReportLoadedYear:null,adminReportLoading:false,adminOverviewData:null,adminOverviewLoadedYear:null,adminOverviewLoading:false,adminOverviewError:'',reminderLoading:false,reminderEditing:false,reminderRecurrence:"once",reminderSchedules:[],reminderDraft:null,templateChannel:"email",accountTab:"perfil",adminTab:"painel",adminMenuOpen:false,authTransition:false,commissionAction:null,mailItems:[],mailConnection:null,mailMonitorOpen:false,adminStorage:null,adminStorageLoading:false,adminStorageCheckedFor:null,adminStorageError:"",year:current.getFullYear(),month:current.getMonth(),week:0,mode:"mensal",committeeWeek:0,assignmentScope:"usuarios",selectedUsers:new Set(),selectedCommissions:new Set(),taskFormId:null,mailAudience:"todos",mailScheduled:false,selectedStatus:"pendente",mailFiles:[],taskFiles:[],statusFilter:"todas",demandAllPeriods:false,dashboardOverdueOnly:false,conclusionKind:"todas",commissionStatusFilter:"todas",mineStatusFilter:"todas",meetingView:"todas",templateKind:"create",deadlineTemplateKind:"due_soon",templateDrafts:{},previousRoute:"#/inicio",archiveDeleteMode:false,archiveSelectedIds:new Set()};
 const routeNames={inicio:"Visão geral",demandas:"Demandas",cronograma:"Cronograma PET",comissoes:"Comissões","minhas-pendencias":"Minhas pendências","meus-lembretes":"Meus lembretes",atividade:"Atividade",registrar:"Registrar demanda",admin:"Administração",conta:"Meu perfil",login:"Entrar",cadastro:"Criar conta",esqueci:"Recuperar senha",redefinir:"Redefinir senha","confirmar-email":"Confirmar e-mail",reunioes:"Atas de Reunião",ajuda:"Ajuda"};
 let toastTimer,lastHash=location.hash||"#/inicio",firstBootstrap=true,lastStatusSnapshot="";
 let desktopInstallPrompt=null;
@@ -1146,14 +1146,18 @@ function renderPresentationSettings(){
   '<div class="presentation-save-row"><button type="button" class="button primary" data-do="presentation-save">'+ico("check")+' Salvar preferências</button>'+
   '<span>Essas opções não alteram demandas ou notificações.</span></div>';
 }
+function dashboardMetricCard(x){
+ const route=x[3]==="mine"?"minhas-pendencias":"demandas";
+ return '<a href="#/'+route+'" data-do="dashboard-metric" data-metric="'+x[3]+'" class="card stat dashboard-stat-link'+(x[3]==="active"?" stat-featured":"")+'" aria-label="'+esc(x[1]+": "+x[0]+". Abrir lista")+'"><div class="stat-icon purple">'+ico(x[2])+'</div><div class="stat-copy"><span>'+x[1]+'</span><strong>'+x[0]+'</strong></div></a>';
+}
 function renderViewerHome(){
  const all=data.tasks.filter(t=>active(t)),visible=all.filter(t=>t.overviewVisible!==false);
  const next=[...visible].sort((a,b)=>String(taskDate(a)).localeCompare(String(taskDate(b)))).slice(0,6);
- const late=visible.filter(isLate).length,complete=data.tasks.filter(t=>t.archivedAt).length,prefs=dashboardVisibility();
+ const late=visible.filter(isLate).length,complete=data.tasks.filter(t=>t.archivedAt&&taskStatus(t)==="concluida").length,prefs=dashboardVisibility();
  const metrics=[[all.length,"Demandas ativas","list","active"],[late,"Prazos vencidos","alert","overdue"],[complete,"Concluídos","check","completed"]].filter(x=>prefs[x[3]]);
  return header("Organização","Visão geral","Acompanhe as demandas da equipe em modo de visualização.")+
   (metrics.length?'<div class="stat-grid stat-grid-refined viewer-stat-grid" data-count="'+metrics.length+'">'+metrics.map(x=>
-   '<div class="card stat'+(x[3]==="active"?" stat-featured":"")+'"><div class="stat-icon purple">'+ico(x[2])+'</div><div class="stat-copy"><span>'+x[1]+'</span><strong>'+x[0]+'</strong></div></div>').join("")+'</div>':"")+
+   dashboardMetricCard(x)).join("")+'</div>':"")+
   '<div class="dashboard-grid viewer-dashboard"><section class="card card-pad"><div class="section-head"><div><h2>Pendências semanais</h2><p>Próximas atividades cadastradas para acompanhamento.</p></div></div>'+
   (next.length?next.map(publicTaskCard).join(""):empty("Sem pendências neste momento"))+'</section></div>';
 }
@@ -1164,9 +1168,9 @@ function renderHome(){
  const metrics=[[all.length,"Demandas ativas","list","active"],
   [data.tasks.filter(isMyPending).length,"Minhas atividades","checklist","mine"],
   [late,"Prazos vencidos","alert","overdue"],
-  [data.tasks.filter(t=>t.archivedAt).length,"Concluídos","check","completed"]].filter(x=>prefs[x[3]]);
+  [data.tasks.filter(t=>t.archivedAt&&taskStatus(t)==="concluida").length,"Concluídos","check","completed"]].filter(x=>prefs[x[3]]);
  return header("Organização","Visão geral","Demandas da equipe e prazos prioritários.")+
- (metrics.length?'<div class="stat-grid stat-grid-refined" data-count="'+metrics.length+'">'+metrics.map(x=>'<div class="card stat'+(x[3]==="active"?" stat-featured":"")+'"><div class="stat-icon purple">'+ico(x[2])+'</div><div class="stat-copy"><span>'+x[1]+'</span><strong>'+x[0]+'</strong></div></div>').join("")+'</div>':"")+
+ (metrics.length?'<div class="stat-grid stat-grid-refined" data-count="'+metrics.length+'">'+metrics.map(x=>dashboardMetricCard(x)).join("")+'</div>':"")+
  '<div class="dashboard-grid"><section class="card card-pad dashboard-weekly-card"><div class="section-head"><div><h2>Pendências semanais</h2><p>As próximas seis atividades em aberto</p></div>'+button("Ver todas as demandas","demandas")+'</div>'+ (next.length?next.map(t=>taskCard(t)).join(""):empty("Sem pendências neste momento"))+'</section>'+
  (prefs.updates?'<section class="card card-pad"><div class="section-head"><h2>Últimas atualizações</h2>'+
  (me&&recentEvents.length?'<button type="button" class="button ghost clear-updates-button" data-do="clear-activity">'+ico("trash")+' Limpar tudo</button>':ico("bell"))+
@@ -1181,20 +1185,21 @@ function visualizationSelect(filter,value,options=VISUALIZATIONS){
 }
 function renderDemandas(){
  const done=["concluida","nao_concluida"].includes(state.statusFilter)||state.mode==="arquivo";
- const displayMode=state.mode==="arquivo"?"mensal":state.mode;
+ const displayMode=state.demandAllPeriods?"todos":state.mode==="arquivo"?"mensal":state.mode;
  let list=data.tasks.filter(t=>done?Boolean(t.archivedAt)&&
   (state.statusFilter==="nao_concluida"?taskStatus(t)==="nao_concluida":taskStatus(t)==="concluida"):
-  filtered(t,displayMode));
- if(done)list=list.filter(t=>{
+  (state.demandAllPeriods?active(t):filtered(t,displayMode)));
+ if(done&&!state.demandAllPeriods)list=list.filter(t=>{
   const date=dt(t.archivedAt);
   return date&&date.getFullYear()===state.year&&date.getMonth()===state.month&&(!state.week||displayMode!=="semanal"||weekFor(date)===state.week);
  });
- else if(state.statusFilter!=="todas")list=list.filter(t=>taskStatus(t)===state.statusFilter);
+ if(!done&&state.statusFilter!=="todas")list=list.filter(t=>taskStatus(t)===state.statusFilter);
+ if(!done&&state.dashboardOverdueOnly&&state.statusFilter==="atrasada")list=list.filter(t=>t.overviewVisible!==false&&isLate(t));
  if(done&&state.statusFilter==="concluida"&&state.conclusionKind!=="todas")
    list=list.filter(t=>state.conclusionKind==="atraso"?taskWasLate(t):!taskWasLate(t));
  list.sort((a,b)=>String(taskDate(a)).localeCompare(String(taskDate(b))));
  const periodSelect='<label class="filter-item period-mode-filter"><span>PERÍODO</span><select class="select" data-filter="periodMode" aria-label="Período">'+
- [["mensal","Mensal"],["semanal","Semanal"]].map(([v,l])=>opt(v,l,displayMode)).join("")+'</select></label>';
+ [["todos","Todos os períodos"],["mensal","Mensal"],["semanal","Semanal"]].map(([v,l])=>opt(v,l,displayMode)).join("")+'</select></label>';
  const canBulkDelete=done&&state.statusFilter!=="nao_concluida"&&canWrite();
  if(!canBulkDelete){state.archiveDeleteMode=false;state.archiveSelectedIds.clear();}
  // Seleções só podem incluir as demandas concluídas visíveis no período atual.
@@ -1223,7 +1228,7 @@ function renderDemandas(){
  '<div class="demand-visual-toolbar">'+visualizationSelect("status",state.statusFilter)+
  (state.statusFilter==="concluida"?'<label class="filter-item period-mode-filter"><span>CONCLUSÃO</span><select class="select" data-filter="conclusionKind" aria-label="Tipo de conclusão">'+
  [["todas","Todas as concluídas"],["prazo","No prazo"],["atraso","Com atraso"]].map(([v,l])=>opt(v,l,state.conclusionKind)).join("")+'</select></label>':"")+periodSelect+'</div>'+
- '<div class="list-toolbar">'+period()+'</div><hr class="divider">'+
+ (state.demandAllPeriods?"":'<div class="list-toolbar">'+period()+'</div>')+'<hr class="divider">'+
  toolbar+
  (list.length?list.map(t=>'<div class="live-task-card'+(picking?' archive-select-row':'')+'">'+
  (picking?'<label class="archive-task-selector"><input type="checkbox" data-archive-select value="'+esc(t.id)+'" '+(state.archiveSelectedIds.has(t.id)?"checked":"")+'><span>'+(state.archiveSelectedIds.has(t.id)?"Selecionada para excluir":"Marcar para excluir")+'</span></label>':"")+
@@ -3718,6 +3723,14 @@ async function handleClick(e){
  const b=e.target.closest("[data-do]");if(!b||b.disabled)return;
  e.preventDefault();
  const action=b.dataset.do,tid=b.dataset.id;
+ if(action==="dashboard-metric"){
+  const metric=b.dataset.metric;
+  if(metric==="mine"&&canWrite()){state.mineStatusFilter="todas";location.hash="#/minhas-pendencias";return;}
+  if(!["active","overdue","completed"].includes(metric))return;
+  state.statusFilter=metric==="completed"?"concluida":metric==="overdue"?"atrasada":"todas";
+  state.conclusionKind="todas";state.mode="mensal";state.demandAllPeriods=true;state.dashboardOverdueOnly=metric==="overdue";
+  state.archiveDeleteMode=false;state.archiveSelectedIds.clear();location.hash="#/demandas";return;
+ }
  if(action==="history-open"){
   const layer=$("#history-drawer");
   if(!layer)return;
@@ -4186,7 +4199,7 @@ async function handleClick(e){
  }
  if(action==="mode"){state.mode=b.dataset.value;render();return}
   if(action==="meetings-view"){state.meetingView=b.dataset.value;render();return}
- if(action==="today"){state.year=current.getFullYear();state.month=current.getMonth();state.week=0;render();return}
+ if(action==="today"){state.demandAllPeriods=false;state.dashboardOverdueOnly=false;state.year=current.getFullYear();state.month=current.getMonth();state.week=0;render();return}
  if(action==="assignment-scope"){
   const previousScope=state.assignmentScope;
   const previousSingle=singlePersonDateMode();
@@ -4759,6 +4772,7 @@ async function handleChange(e){
    return;
   }
  if(t.dataset.filter==="navigateDemands"){
+   state.demandAllPeriods=false;state.dashboardOverdueOnly=false;
    state.archiveDeleteMode=false;state.archiveSelectedIds.clear();
    state.statusFilter=t.value;
    if(["concluida","nao_concluida"].includes(t.value))state.mode="arquivo";
@@ -4768,11 +4782,12 @@ async function handleChange(e){
  if(t.dataset.filter==="commissionStatus"){state.commissionStatusFilter=t.value;render();return}
  if(t.dataset.filter==="mineStatus"){state.mineStatusFilter=t.value;render();return}
  if(t.dataset.filter==="meetings"){state.meetingView=t.value;render();return}
- if(t.dataset.filter==="periodMode"){state.mode=t.value;render();return}
+ if(t.dataset.filter==="periodMode"){state.demandAllPeriods=t.value==="todos";state.dashboardOverdueOnly=false;state.mode=state.demandAllPeriods?"mensal":t.value;state.archiveDeleteMode=false;state.archiveSelectedIds.clear();render();return}
  if(t.dataset.filter==="conclusionKind"){state.conclusionKind=t.value;render();return}
  if(t.dataset.filter){
    state.archiveDeleteMode=false;state.archiveSelectedIds.clear();
    if(t.dataset.filter==="status"){
+    state.dashboardOverdueOnly=false;
     state.statusFilter=t.value;
     if(["concluida","nao_concluida"].includes(t.value))state.mode="arquivo";
     else if(state.mode==="arquivo")state.mode="mensal";
