@@ -5966,3 +5966,19 @@ body.history-drawer-open{overflow:hidden}
     min-height: 46px;
   }
 }
+
+/* Modo alarme: opção compacta, independente da recorrência. */
+.reminder-alarm-card{border:1px solid #e8ddf6;border-radius:14px;padding:14px;display:grid;gap:12px}
+.reminder-alarm-toggle{display:flex!important;align-items:center;gap:12px;cursor:pointer;position:relative}
+.reminder-alarm-icon{display:grid;place-items:center;color:#6726b8;flex:0 0 32px}
+.reminder-alarm-copy{display:grid;gap:4px;flex:1;min-width:0}
+.reminder-alarm-copy small{font-size:.8rem;font-weight:400;opacity:.75}
+.reminder-alarm-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.reminder-alarm-switch{width:44px;height:26px;flex:0 0 44px;border-radius:20px;background:#b5afbf;position:relative;transition:background .15s}
+.reminder-alarm-switch:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003;transition:transform .15s}
+.reminder-alarm-toggle input:checked+.reminder-alarm-switch{background:#6726b8}
+.reminder-alarm-toggle input:checked+.reminder-alarm-switch:after{transform:translateX(18px)}
+.reminder-alarm-toggle input:focus-visible+.reminder-alarm-switch{outline:2px solid #6726b8;outline-offset:3px}
+.reminder-alarm-interval{display:grid;gap:6px}
+.reminder-alarm-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.reminder-alarm-actions>span{font-size:.8rem;color:#6726b8;font-weight:600}
