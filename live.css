@@ -5994,3 +5994,5 @@ body.history-drawer-open{overflow:hidden}
  #screen .reminder-list-actions{grid-column:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
  #screen .reminder-list-actions .button{min-width:0;min-height:41px;width:100%}
 }
+
+.footer .pet-app-version{font-size:inherit;font-weight:400;color:inherit;white-space:nowrap}
