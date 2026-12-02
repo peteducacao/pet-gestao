@@ -249,7 +249,7 @@ export async function processPersonalReminders(env){
     const push=await pushWithoutMinuteDuplicates(env,{
      android:channels.android?[slot.user_id]:[],pc:channels.pc?[slot.user_id]:[]
     },{title,body:message.slice(0,220),route,kind:alarmMinutes?"personal_alarm":"personal",taskId:alarmMinutes?slot.id:(slot.task_id||slot.parent_id),noticeId:slot.id,...(alarmMinutes?{alarmToken,alarmMinutes,slotId:slot.id}:{})},
-    "personal|"+slot.id+"|"+slot.next_at);
+    "personal|"+slot.id+"|"+slot.next_at+(alarmMinutes?"|"+alarmToken:""));
     Object.assign(results,push);
    }
    // Colisão no mesmo minuto já implica que houve uma notificação aceita.
@@ -257,15 +257,15 @@ export async function processPersonalReminders(env){
    if(!success){
     // Sem dispositivo conectado ou falha temporária: manter e tentar novamente.
     // Não usar Gmail para alarmes pessoais.
-    await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+Math.min(360,10*Math.max(1,slot.attempts+1))*60000).toISOString(),now(),slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(alarmMinutes?nextAlarmMinute(1):new Date(Date.now()+Math.min(360,10*Math.max(1,slot.attempts+1))*60000).toISOString(),now(),slot.id).run();
     continue;
    }
    if(alarmMinutes){
-    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(nextAlarmMinute(alarmMinutes),now(),now(),slot.id).run();
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,attempts=0,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(nextAlarmMinute(alarmMinutes),now(),now(),slot.id).run();
    }else await finishReminderSlot(db,slot);
   }catch(error){
    console.error("PET Gestão — falha no lembrete pessoal:",String(error?.message||error).slice(0,150));
-   await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+600000).toISOString(),now(),slot.id).run().catch(()=>{});
+   await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(Number(asJson(slot.channels,{}).alarmMinutes||0)?nextAlarmMinute(1):new Date(Date.now()+600000).toISOString(),now(),slot.id).run().catch(()=>{});
   }
  }
 }
