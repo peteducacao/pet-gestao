@@ -305,19 +305,19 @@ try{
  await page.locator('#personal-reminder-form input[name="title"]').fill("Estudar para a prova");
  assert.equal(await page.locator('#personal-reminder-form [name="email"]').count(),0,"Alarmes pessoais não permitem e-mail");
  assert.equal(await page.locator('#personal-reminder-form .reminder-channels').count(),0,"Dispositivos são definidos pela conexão da conta");
- assert.equal(await page.locator('[name="alarmMinutes"]').count(),0,"Intervalo aparece só no modo alarme");
+ assert.equal(await page.locator('[name="alarmMinutes"]').count(),0,"Sem repetição automática em lembretes");
  await page.locator(".reminder-alarm-switch").click();
  assert.equal(await page.locator("#reminder-recurrence").isVisible(),false,"Repetir desaparece no modo alarme.");
  await page.locator(".reminder-alarm-switch").click();
  assert.equal(await page.locator("#reminder-recurrence").isVisible(),true,"Repetir volta quando alarme desligado.");
  await page.locator(".reminder-alarm-switch").click();
- await page.locator('[name="alarmMinutes"]').selectOption("2");
+ assert.equal(await page.locator('[name="alarmMinutes"]').count(),0,"Sem seletor de intervalo no modo alarme.");
  assert.match(await page.locator(".reminder-auto-toggle span").innerText(),/após confirmar/);
  await page.locator('[data-do="reminder-add-time"]').click();
  assert.equal(await page.locator('[data-reminder-field="at"]').count(),2);
  await page.locator('[data-do="reminder-remove-time"]').last().click();
  assert.equal(await page.locator('[data-reminder-field="at"]').count(),1);
- assert.equal(await page.locator('[name="alarmMinutes"]').inputValue(),"2");
+ assert.equal(await page.locator("#reminder-alarm-mode").isChecked(),true);
  assert.equal(await page.locator('#personal-reminder-form input[name="title"]').inputValue(),"Estudar para a prova");
 
  assert.equal(await page.locator('#personal-reminder-form .reminder-auto-card').count(),1,"Exclusão automática no mesmo cartão");
@@ -338,7 +338,8 @@ try{
  assert.equal(personalMockItems[0].taskId,null,"Personalizado não é vinculado a uma demanda");
  assert.equal(personalMockItems[0].channels.email,false,"Alarme pessoal não usa a fila de e-mails");
  assert.equal(personalMockItems[0].autoDelete,true,"Exclusão automática oferecida no cadastro");
- assert.equal(personalMockItems[0].alarmMinutes,2,"Modo alarme e intervalo são persistidos");
+ assert.equal(personalMockItems[0].alarmMode,true,"Modo alarme sem intervalo persistido");
+ assert.equal(personalMockItems[0].alarmMinutes,undefined);
  assert.deepEqual(personalMockItems[0].channels,{email:false,android:true,pc:true});
  await page.locator('[data-do="reminder-edit"]').first().click();
  await page.locator('#personal-reminder-form textarea[name="message"]').fill("Revisar os capítulos");
