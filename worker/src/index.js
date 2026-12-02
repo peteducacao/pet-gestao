@@ -1,6 +1,6 @@
 import {getPushPreferences,savePushPreferences,registerPushDevice,unregisterPushDevice,sendPushTest,pushNotificationToChannels} from "./push.js";
 import {NOTICE_KINDS,preferencesForUser,saveNotificationPreferences,notificationRecipients,notificationPushModel,noticeAudience,noticeSendPolicy} from "./notification-center.js";
-import {listPersonalReminders,savePersonalReminder,deletePersonalReminder,prunePersonalReminders,processPersonalReminders} from "./personal-reminders.js";
+import {listPersonalReminders,savePersonalReminder,deletePersonalReminder,prunePersonalReminders,processPersonalReminders,personalAlarmAction} from "./personal-reminders.js";
 import {listSchedule,saveSchedule,deleteSchedule,quickNavGet,quickNavSave,annualReport,adminOverview} from "./annual-schedule.js";
 import {presentationGet,presentationSave} from "./user-presentation.js";
 import {pushWithoutMinuteDuplicates} from "./push-collision.js";
@@ -826,6 +826,10 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
       }
       if(path==="/api/v1/personal-reminders"&&method==="POST"){
         ensure(user);return answer(await savePersonalReminder(db,user,await body(req)),201);
+      }
+      if(path==="/api/v1/personal-reminders/alarm-action"&&method==="POST"){
+        if(user)ensure(user);
+        return answer(await personalAlarmAction(db,user,await body(req)));
       }
       let personalRoute=path.match(/^\/api\/v1\/personal-reminders\/([^/]+)$/);
       if(personalRoute&&method==="PUT"){

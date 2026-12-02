@@ -37,6 +37,8 @@ jobs:
           node --check --input-type=module < worker/src/index.js
           node --check scripts/test-smoke.mjs
           node scripts/test-auth-sessions.mjs
+      - name: Validar modo alarme em banco isolado
+        run: node scripts/test-personal-alarm.mjs
       - name: Garantir que identificadores Android válidos passam pelo FCM (simulado)
         run: node scripts/test-push.mjs
       - name: Testar Web Push no PC com criptografia real simulada

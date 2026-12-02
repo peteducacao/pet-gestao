@@ -1965,7 +1965,7 @@ async function loadPersonalReminders(){
   if(me?.id!==id)return;
   state.reminderItems=data.items||[];
   state.reminderLoadedFor=id;
-  if(routeParts().page==="meus-lembretes")render();
+  if(routeParts().page==="meus-lembretes"){if(state.reminderEditing!==false)captureReminderEditor();render();}
  }catch(error){setToast("Não foi possível carregar os lembretes: "+error.message)}
  finally{state.reminderLoading=false}
 }
@@ -1984,8 +1984,9 @@ function captureReminderEditor(){
   taskStageId:form.elements.taskStageId?.value||"",
   title:form.elements.title?.value||"",
   message:form.elements.message?.value||"",
-  channels:{email:false,android:form.elements.android?.checked===true,pc:form.elements.pc?.checked===true},
+  channels:{email:false,android:true,pc:true},
   autoDelete:form.elements.autoDelete?.checked===true,
+  alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,
   repeatUntil:form.elements.repeatUntil?.value||""
  };
  state.reminderRecurrence=form.elements.recurrence?.value||"once";
@@ -1996,8 +1997,8 @@ function openReminderEditor(item=null){
  state.reminderRecurrence=item?.recurrence||"once";
  state.reminderDraft={reminderType:item?(item.taskId?"task":"custom"):"task",
   taskId:item?.taskId||"",taskStageId:item?.taskStageId||"",title:item?.title||"",message:item?.message||"",
-  channels:item?.channels||{email:false,android:true,pc:true},
-  autoDelete:item?.autoDelete??true,repeatUntil:item?.repeatUntil||""};
+  channels:{email:false,android:true,pc:true},
+  autoDelete:item?.autoDelete??true,alarmMinutes:item?.alarmMinutes||0,repeatUntil:item?.repeatUntil||""};
  state.reminderSchedules=item?.schedules?.map(x=>item.recurrence==="once"?{at:x.at}:{time:x.at,weekday:x.weekday})||
   [reminderDefaultSlot(state.reminderRecurrence)];
  render();
@@ -2010,7 +2011,7 @@ function renderReminderSlots(){
   (mode==="once"?'<label>Data e horário <input type="datetime-local" data-reminder-field="at" required value="'+esc(slot.at||reminderLocalValue())+'"></label>':
    (mode==="weekly"?'<label>Dia da semana<select class="select" data-reminder-field="weekday">'+days.map((d,n)=>opt(String(n),d,String(slot.weekday??1))).join("")+'</select></label>':"")+
    '<label>Horário <input type="time" data-reminder-field="time" value="'+esc(slot.time||"09:00")+'" required></label>')+
-  '<button type="button" class="button ghost reminder-slot-remove" data-do="reminder-remove-time" data-index="'+i+'" aria-label="Remover horário" '+(state.reminderSchedules.length===1?"disabled":"")+'>'+ico("trash")+'</button></div>').join("")+
+  (state.reminderSchedules.length>1?'<button type="button" class="button ghost reminder-slot-remove" data-do="reminder-remove-time" data-index="'+i+'" aria-label="Remover horário">'+ico("trash")+'</button>':"")+'</div>').join("")+
   '</div><button type="button" class="button ghost" data-do="reminder-add-time" '+(state.reminderSchedules.length>=20?"disabled":"")+'>'+ico("plus")+' Adicionar outro horário</button>';
 }
 function renderPersonalReminders(){
@@ -2046,11 +2047,10 @@ function renderPersonalReminders(){
   renderReminderSlots()+
   (mode==="once"?"":'<label>Repetir até (opcional)<input type="date" name="repeatUntil" value="'+esc(draft.repeatUntil||"")+'"></label>')+
   '<label>Mensagem (opcional)<textarea name="message" maxlength="200" rows="2" placeholder="Se ficar vazio, o PET Gestão usa a mensagem padrão.">'+esc(draft.message||"")+'</textarea></label>'+
-  '<fieldset class="reminder-channels"><legend>Receber por</legend>'+
-  [["android","Celular"],["pc","PC"]].map(([key,label])=>
-   '<label><input type="checkbox" name="'+key+'" '+(draft.channels?.[key]?"checked":"")+'> '+label+'</label>').join("")+'</fieldset>'+
-  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após notificar</span></label>'+
-  '<p class="field-hint">Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.</p></div>'+
+  '<div class="reminder-alarm-card"><label class="reminder-alarm-toggle"><span class="reminder-alarm-icon">'+ico("bell")+'</span><span class="reminder-alarm-copy"><strong>Modo alarme</strong><small>Repetir até confirmar o lembrete.</small></span><input id="reminder-alarm-mode" type="checkbox" role="switch" name="alarmMode" '+(draft.alarmMinutes?"checked":"")+'><span class="reminder-alarm-switch" aria-hidden="true"></span></label>'+
+  (draft.alarmMinutes?'<label class="reminder-alarm-interval">Repetir a cada<select class="select" name="alarmMinutes">'+[1,2,5,10,15,30].map(n=>opt(String(n),n+(n===1?" minuto":" minutos"),String(draft.alarmMinutes))).join("")+'</select></label>':"")+'</div>'+
+  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após '+(draft.alarmMinutes?"confirmar":"notificar")+'</span></label>'+
+  '<p class="field-hint">'+(draft.alarmMinutes?"Ativado: exclui o lembrete somente após confirmar todos os horários. Adiar ou dispensar não exclui o lembrete. Desativado: encerra o alarme ao confirmar, mas mantém o histórico.":"Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.")+'</p></div>'+
   '<div class="reminder-form-actions"><button type="button" class="button ghost" data-do="reminder-close">Cancelar</button><button class="button primary" type="submit">'+ico("check")+' Salvar lembrete</button></div>'+
   '</form></section>';
  const items=state.reminderItems||[];
@@ -2070,7 +2070,9 @@ function renderPersonalReminders(){
    return '<article class="reminder-list-row"><div class="reminder-list-icon">'+ico(item.taskId?"calendar":"bell")+'</div>'+
     '<div class="reminder-list-info"><strong>'+esc(item.title)+'</strong><p class="reminder-list-dates">'+ico("clock")+' '+esc(dates)+'</p>'+
     '<div class="reminder-list-meta"><span>'+esc(origin)+'</span><span>'+active.length+' '+(active.length===1?"horário ativo":"horários ativos")+'</span>'+
-    (item.autoDelete?'<span>Exclusão automática</span>':"")+'</div></div>'+
+    (item.alarmMinutes?'<span>Modo alarme · '+item.alarmMinutes+' min</span>':"")+
+    (item.autoDelete?'<span>Exclusão automática</span>':"")+'</div>'+
+    times.filter(x=>x.alarmActive).map(x=>'<div class="reminder-alarm-actions"><span>Alarme ativo</span><button class="button ghost" type="button" data-do="reminder-alarm-confirm" data-id="'+esc(x.id)+'">Confirmar</button><button class="button ghost" type="button" data-do="reminder-alarm-snooze" data-id="'+esc(x.id)+'">Adiar 5 min</button></div>').join("")+'</div>'+
     '<div class="reminder-list-actions"><button type="button" class="button ghost reminder-edit-action" data-do="reminder-edit" data-id="'+esc(item.id)+'">'+ico("edit")+' <span>Editar</span></button>'+
     '<button type="button" class="button ghost reminder-delete-action" data-do="reminder-delete" data-id="'+esc(item.id)+'">'+ico("trash")+' <span>Excluir</span></button></div></article>';
   }).join("")+'</div>':'<p class="field-hint">Nenhum lembrete cadastrado. Crie seu primeiro aviso acima.</p>')+'</section>';
@@ -3846,6 +3848,11 @@ async function handleClick(e){
   }finally{if(b.isConnected)b.disabled=false}
   return;
  }
+ if(action==="reminder-alarm-confirm"||action==="reminder-alarm-snooze"){
+  try{await request("/personal-reminders/alarm-action","POST",{slotId:tid,action:action.endsWith("confirm")?"confirm":"snooze"});
+   state.reminderLoadedFor=null;await loadPersonalReminders();setToast(action.endsWith("confirm")?"Lembrete confirmado.":"Lembrete adiado por 5 minutos.");
+  }catch(error){setToast(error.message)}return;
+ }
  if(action==="reminder-new"){openReminderEditor();return}
  if(action==="reminder-close"){
   state.reminderEditing=false;state.reminderDraft=null;state.reminderSchedules=[];render();return;
@@ -4676,10 +4683,8 @@ async function handleSubmit(e){
    if(type==="task"&&f.taskStageId&&!chosenStage)return setToast("Escolha uma etapa disponível desta demanda.");
    const payload={taskId:type==="task"?task.id:null,scheduleEntryId:null,taskStageId:chosenStage?.id||null,title:type==="task"?task.title:String(f.title||"").trim(),
     message:f.message||"",recurrence:f.recurrence,repeatUntil:f.repeatUntil||null,
-    channels:{email:false,android:form.elements.android.checked,pc:form.elements.pc.checked},
-    autoDelete:form.elements.autoDelete.checked,schedules};
-   if(!payload.channels.android&&!payload.channels.pc)
-    return setToast("Escolha celular ou PC para o lembrete.");
+    channels:{email:false,android:true,pc:true},
+    autoDelete:form.elements.autoDelete.checked,alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,schedules};
    const button=form.querySelector('button[type="submit"]');
    if(button)button.disabled=true;
    try{
@@ -4826,6 +4831,7 @@ async function handleChange(e){
    state.reminderSchedules=[reminderDefaultSlot("once",selected,stage)];
   render();return;
  }
+ if(t.id==="reminder-alarm-mode"){captureReminderEditor();render();return;}
  if(t.id==="reminder-recurrence"){
   captureReminderEditor();
   state.reminderRecurrence=t.value;
@@ -5083,7 +5089,7 @@ function start(){
       response.user?.mustChangePassword!==me?.mustChangePassword)await reload();
   }catch{/* Sessões inválidas serão verificadas na próxima navegação ou recarga. */}
  }
- window.addEventListener("focus",()=>{syncBrowserSession();void refreshPermissionOnFocus()});
+ window.addEventListener("focus",()=>{syncBrowserSession();void refreshPermissionOnFocus();if(me&&routeParts().page==="meus-lembretes"&&state.reminderEditing===false)void loadPersonalReminders()});
  window.addEventListener("beforeunload",e=>{
    if(hasUnsavedTaskChanges()||hasUnsavedMeetingChanges()||hasUnsavedCronChanges()){e.preventDefault();e.returnValue="";}
  });
@@ -5205,6 +5211,7 @@ function start(){
  document.addEventListener("submit",e=>handleSubmit(e));
  document.addEventListener("input",e=>{
    const el=e.target;
+   if(el?.closest?.("#personal-reminder-form")&&el.matches("input[name=title],textarea[name=message],input[data-reminder-field],input[name=repeatUntil]"))captureReminderEditor();
    if(el?.id==="admin-user-search"){filterAdminUsers();return}
    if(el?.matches?.('#commission-form input[name="name"]')){
      const image=$("#commission-form input[name='imageData']"),preview=$("#commission-image-preview");

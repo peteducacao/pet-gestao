@@ -304,6 +304,18 @@ try{
  await page.locator('[name="reminderType"]').selectOption("custom");
  await page.locator('#personal-reminder-form input[name="title"]').fill("Estudar para a prova");
  assert.equal(await page.locator('#personal-reminder-form [name="email"]').count(),0,"Alarmes pessoais não permitem e-mail");
+ assert.equal(await page.locator('#personal-reminder-form .reminder-channels').count(),0,"Dispositivos são definidos pela conexão da conta");
+ assert.equal(await page.locator('[name="alarmMinutes"]').count(),0,"Intervalo aparece só no modo alarme");
+ await page.locator(".reminder-alarm-switch").click();
+ await page.locator('[name="alarmMinutes"]').selectOption("2");
+ assert.match(await page.locator(".reminder-auto-toggle span").innerText(),/após confirmar/);
+ await page.locator('[data-do="reminder-add-time"]').click();
+ assert.equal(await page.locator('[data-reminder-field="at"]').count(),2);
+ await page.locator('[data-do="reminder-remove-time"]').last().click();
+ assert.equal(await page.locator('[data-reminder-field="at"]').count(),1);
+ assert.equal(await page.locator('[name="alarmMinutes"]').inputValue(),"2");
+ assert.equal(await page.locator('#personal-reminder-form input[name="title"]').inputValue(),"Estudar para a prova");
+
  assert.equal(await page.locator('#personal-reminder-form .reminder-auto-card').count(),1,"Exclusão automática no mesmo cartão");
  await page.setViewportSize({width:360,height:844});
  const autoGeom=await page.locator(".reminder-auto-card").evaluate(card=>{
@@ -322,6 +334,8 @@ try{
  assert.equal(personalMockItems[0].taskId,null,"Personalizado não é vinculado a uma demanda");
  assert.equal(personalMockItems[0].channels.email,false,"Alarme pessoal não usa a fila de e-mails");
  assert.equal(personalMockItems[0].autoDelete,true,"Exclusão automática oferecida no cadastro");
+ assert.equal(personalMockItems[0].alarmMinutes,2,"Modo alarme e intervalo são persistidos");
+ assert.deepEqual(personalMockItems[0].channels,{email:false,android:true,pc:true});
  await page.locator('[data-do="reminder-edit"]').first().click();
  await page.locator('#personal-reminder-form textarea[name="message"]').fill("Revisar os capítulos");
  await page.locator('#personal-reminder-form button[type="submit"]').click();
@@ -478,8 +492,10 @@ try{
  // Eventos coletivos: uma data, sem etapas e sem conclusão manual.
  tasks.push({...task,id:"t-everyone",title:"Evento para Todos(as)",assignmentScope:"todos",
    assigneeIds:["u1","admin"],commissionIds:[],userDone:{},commissionDone:{},archivedAt:null,
-   deadlines:[{id:"evento-data",label:"Evento",dueAt:"2026-11-29T23:59:59",assigneeIds:[]}]});
+   deadlines:[{id:"evento-data",label:"Evento",dueAt:postingDate+"T23:59:59",assigneeIds:[]}]});
  await page.reload();
+ await page.locator('select[data-filter="year"]').selectOption(postingDate.slice(0,4));
+ await page.locator('select[data-filter="month"]').selectOption(String(Number(postingDate.slice(5,7))-1));
  const allCard=page.locator(".demand-activity-card").filter({hasText:"Evento para Todos(as)"});
  await allCard.waitFor();
  assert.equal(await allCard.locator(".demand-card-person").innerText(),"Todos","Card mostra Todos como grupo");
@@ -503,9 +519,9 @@ await page.locator("#collective-event-day").waitFor({state:"attached"}); // Camp
    "Texto Todos(as) não deve falar em permissão de concluir");
  const eventInput=page.locator("#collective-event-day");
  assert.equal(await eventInput.getAttribute("min"),null,"Qualquer ano deve ser selecionável");
- assert.equal(await page.locator("#collective-date-year").inputValue(),"2026","Ano editável permanece preenchido");
- assert.equal(await page.locator("#collective-date-day").inputValue(),"29","Editar evento existente mantém o dia");
- assert.equal(await page.locator("#collective-date-month").inputValue(),"11","Editar evento existente mantém o mês");
+ assert.equal(await page.locator("#collective-date-year").inputValue(),postingDate.slice(0,4),"Ano editável permanece preenchido");
+ assert.equal(await page.locator("#collective-date-day").inputValue(),postingDate.slice(8,10),"Editar evento existente mantém o dia");
+ assert.equal(await page.locator("#collective-date-month").inputValue(),postingDate.slice(5,7),"Editar evento existente mantém o mês");
  const labelBounds=await eventSettings.locator(".collective-date-label-text").boundingBox();
  const starBounds=await eventSettings.locator(".collective-date-label-text .task-form-required").boundingBox();
  assert.ok(labelBounds&&starBounds&&starBounds.y>=labelBounds.y-2&&
@@ -1210,7 +1226,7 @@ await page.locator('a[data-route="reunioes"]').click();
  assert.equal(await page.locator('select[data-filter="commissionStatus"] option').count(),3);
  // Com sessão de Tutoria e PETiano(a), o lote de Concluídas aparece sem Admin.
  tasks.push({...task,id:"t-done-roles",title:"Concluída para validar perfis",
-  archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida"});
+  archivedAt:new Date().toISOString(),status:"concluida"});
  await page.goto(origin+"/#/demandas");
  await page.reload({waitUntil:"domcontentloaded"});
  await page.locator('select[data-filter="status"]').selectOption("concluida");
@@ -1594,7 +1610,7 @@ await page.locator('a[data-route="reunioes"]').click();
  await page.locator("#admin-link").waitFor({state:"visible",timeout:10000});
  // Na tela de detalhes de uma concluída, a sessão Admin também é reconhecida fora da rota /admin.
  tasks.push({...task,id:"t-archived",title:"Demanda concluída de teste",
-   archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida",
+   archivedAt:new Date().toISOString(),status:"concluida",
    commissionDone:{videos:{at:"2026-11-10T18:00:00.000Z",by:"u1"}},
    userDone:{u1:{at:"2026-11-10T18:00:00.000Z",by:"u1"}}});
  // Atualizar o bootstrap: a concluída foi adicionada ao mock após o último carregamento.
@@ -1617,7 +1633,7 @@ await page.locator('a[data-route="reunioes"]').click();
  assert.equal(tasks.some(x=>x.id==="t-archived"),false,"Exclusão definitiva remove a arquivada");
  // Exclusão em lote de Concluídas para PETianos(as), Tutoria e Admin.
  const doneItems=[1,2,3].map(n=>({...task,id:"t-done-"+n,title:"Concluída "+n,
-   archivedAt:"2026-11-10T18:00:00.000Z",status:"concluida",
+   archivedAt:new Date().toISOString(),status:"concluida",
    commissionDone:{videos:{at:"2026-11-10T18:00:00.000Z",by:"u1"}},
    userDone:{u1:{at:"2026-11-10T18:00:00.000Z",by:"u1"}}}));
  tasks.push(...doneItems);

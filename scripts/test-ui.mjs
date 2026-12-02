@@ -30,6 +30,15 @@ const settings={autoMonth:true,autoWeek:true,notificationTemplate:{subject:"PET 
 let lastFinish=null,lastMail=null;
 const dom=new JSDOM(html,{url:"https://peteducacao.github.io/pet-gestao/#/inicio",runScripts:"outside-only",pretendToBeVisual:true});
 const {window}=dom,document=window.document;
+ // Os cenários de novembro têm datas explícitas de prazo, atraso e conclusão.
+ // Fixar o relógio SOMENTE no JSDOM mantém a mesma semântica em qualquer mês.
+ const fixtureNow=Date.parse("2026-11-22T12:00:00-03:00");
+ const NativeDate=window.Date;
+ window.Date=class extends NativeDate {
+   constructor(...args){super(...(args.length?args:[fixtureNow]));}
+   static now(){return fixtureNow;}
+ };
+
 window.scrollTo=()=>{};document.execCommand=()=>true;
 if(!window.crypto.randomUUID)window.crypto.randomUUID=()=>String(++idNum);
 window.PET_GESTAO_CONFIG={apiBaseUrl:"https://api.example.test"};
@@ -55,10 +64,10 @@ window.fetch=async (url,options={})=>{
  }
  if(/^\/tasks\/[^/]+\/finish$/.test(path)){
    lastFinish=body;const t=tasks.find(x=>x.id===path.split("/")[2]);
-   for(const id of body.userIds||[])t.userDone[id]={at:new Date().toISOString(),by:"u1",byName:user.name};
-   for(const id of body.commissionIds||[])t.commissionDone[id]={at:new Date().toISOString(),by:"u1",byName:user.name};
+   for(const id of body.userIds||[])t.userDone[id]={at:new Date(fixtureNow).toISOString(),by:"u1",byName:user.name};
+   for(const id of body.commissionIds||[])t.commissionDone[id]={at:new Date(fixtureNow).toISOString(),by:"u1",byName:user.name};
    const archived=t.assigneeIds.every(id=>t.userDone[id])&&t.commissionIds.every(id=>t.commissionDone[id]);
-   if(archived){t.archivedAt=new Date().toISOString();t.status="concluida";}
+   if(archived){t.archivedAt=new Date(fixtureNow).toISOString();t.status="concluida";}
    return reply({ok:true,archived});
  }
  if(/^\/tasks\/[^/]+$/.test(path)&&method==="PUT"){const t=tasks.find(x=>x.id===path.split("/")[2]);Object.assign(t,body);return reply({ok:true});}
@@ -152,7 +161,7 @@ await move("#/demandas");
 // A exclusão de concluídas precisa aparecer para Tutoria e PETianos(as),
 // mesmo quando a conta não possui o escopo administrativo.
 tasks.push({...tasks[0],id:"concluida-visibilidade-cargos",
- title:"Concluída visível ao PET",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"});
+ title:"Concluída visível ao PET",archivedAt:new Date(fixtureNow).toISOString(),status:"concluida"});
 const selectCompleted=()=>{const el=document.querySelector('select[data-filter="status"]');el.value="concluida";el.dispatchEvent(new window.Event("change",{bubbles:true}));};
 selectCompleted();await wait();
 assert.ok(document.querySelector('[data-do="archive-selection-open"]'),"Tutoria encontra Excluir demandas em Concluídas");
@@ -383,7 +392,7 @@ assert.equal(document.querySelector('.live-stage [data-stage="label"]').value,"_
 assert.equal(document.querySelector('.live-stage [data-stage="custom-label"]').value,"Checklist da equipe","A edição recupera o nome personalizado");
 tap('.assignment-modes [data-value="todos"]');await wait();
 assert.ok(document.querySelector("#collective-event-day"),"Troca para Todos(as) exibe data única");
-assert.equal(document.querySelector("#collective-date-year").value,String(new Date().getFullYear()),"Ano atual inicia preenchido");
+assert.equal(document.querySelector("#collective-date-year").value,String(new Date(fixtureNow).getFullYear()),"Ano atual inicia preenchido");
 assert.equal(document.querySelector("#collective-date-day").value,"","Novo evento ainda sem dia definido");
 assert.equal(document.querySelector("#collective-date-month").value,"","Novo evento ainda sem mês definido");
 document.querySelector("#collective-date-day").value="29";
@@ -404,7 +413,7 @@ tasks.push({...tasks[0],id:"t-single",title:"Entrega individual",assignmentScope
 await move("#/registrar/t-single");
 assert.ok(document.querySelector("#collective-date-day"),"Uma pessoa usa os campos simples de data");
 assert.ok(document.querySelector("#screen").textContent.includes("Data da atividade"));
-assert.equal(document.querySelector("#collective-date-year").value,String(new Date().getFullYear()),
+assert.equal(document.querySelector("#collective-date-year").value,String(new Date(fixtureNow).getFullYear()),
  "Ano atual vem preenchido na atividade individual");
 assert.equal(document.querySelector("#collective-date-day").value,"","Dia começa vazio");
 assert.equal(document.querySelector("#collective-date-month").value,"","Mês começa vazio");
@@ -655,8 +664,8 @@ assert.equal(document.querySelector("#account-delete-dialog")?.hidden,true,
   "Cancelar volta ao perfil sem apagar a conta");
 assert.equal(user.role,"tutor","Cancelar preserva sessão e perfil");
 // No modo Concluídas, todas as contas editoras têm exclusão em lote.
-tasks.push({...tasks[0],id:"t-archive-bulk-1",title:"Concluída A",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"},
- {...tasks[0],id:"t-archive-bulk-2",title:"Concluída B",archivedAt:"2026-11-10T12:00:00Z",status:"concluida"});
+tasks.push({...tasks[0],id:"t-archive-bulk-1",title:"Concluída A",archivedAt:new Date(fixtureNow).toISOString(),status:"concluida"},
+ {...tasks[0],id:"t-archive-bulk-2",title:"Concluída B",archivedAt:new Date(fixtureNow).toISOString(),status:"concluida"});
 await move("#/demandas");
 const archivedStatusSelect=document.querySelector('[data-filter="status"]');
 assert.ok(archivedStatusSelect,"Filtro de situação disponível");

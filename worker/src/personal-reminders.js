@@ -69,8 +69,8 @@ export async function listPersonalReminders(db,user){
  const rows=(await db.prepare("SELECT id,task_id,task_stage_id,schedule_entry_id,title,message,channels,auto_delete,recurrence,repeat_until,created_at FROM personal_reminders WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()).results;
  const reminders=[];
  for(const r of rows){
-  const slots=(await db.prepare("SELECT id,time_local,weekday,next_at,status,notified_at FROM personal_reminder_times WHERE reminder_id=? ORDER BY next_at,time_local").bind(r.id).all()).results;
-  reminders.push({id:r.id,taskId:r.task_id,taskStageId:r.task_stage_id||null,scheduleEntryId:r.schedule_entry_id,title:r.title,message:r.message,channels:asJson(r.channels,{}),autoDelete:!!r.auto_delete,recurrence:r.recurrence,repeatUntil:r.repeat_until,schedules:slots.map(x=>({id:x.id,at:x.time_local,weekday:x.weekday,nextAt:x.next_at,status:x.status,notifiedAt:x.notified_at}))});
+  const slots=(await db.prepare("SELECT id,time_local,weekday,next_at,status,notified_at,alarm_token FROM personal_reminder_times WHERE reminder_id=? ORDER BY next_at,time_local").bind(r.id).all()).results;
+  reminders.push({id:r.id,taskId:r.task_id,taskStageId:r.task_stage_id||null,scheduleEntryId:r.schedule_entry_id,title:r.title,message:r.message,channels:asJson(r.channels,{}),autoDelete:!!r.auto_delete,alarmMinutes:Number(asJson(r.channels,{}).alarmMinutes||0),recurrence:r.recurrence,repeatUntil:r.repeat_until,schedules:slots.map(x=>({id:x.id,at:x.time_local,weekday:x.weekday,nextAt:x.next_at,status:x.status,notifiedAt:x.notified_at,alarmActive:!!x.alarm_token}))});
  }
  return {items:reminders};
 }
@@ -107,7 +107,9 @@ export async function savePersonalReminder(db,user,input,id=null){
  if(!requestedChannels||typeof requestedChannels!=="object"||["android","pc"].some(k=>typeof requestedChannels[k]!=="boolean"))
   fail("Escolha celular e/ou PC para o lembrete.");
  // E-mail não é um canal disponível nos alarmes pessoais, mesmo em registros antigos.
- const channels={email:false,android:requestedChannels.android,pc:requestedChannels.pc};
+ const alarmMinutes=input.alarmMinutes===undefined?0:input.alarmMinutes;
+ if(![0,1,2,5,10,15,30].includes(alarmMinutes))fail("Intervalo do modo alarme inválido.");
+ const channels={email:false,android:requestedChannels.android,pc:requestedChannels.pc,...(alarmMinutes?{alarmMinutes}:{})};
  if(!channels.android&&!channels.pc)fail("Ative o celular ou o PC para receber o lembrete.");
  if(typeof input.autoDelete!=="boolean")fail("Escolha se deseja excluir o lembrete após notificar.");
  const autoDelete=scheduleEntryId?true:input.autoDelete;
@@ -166,6 +168,50 @@ export async function deletePersonalReminder(db,user,id){
  if(!result.meta?.changes)fail("Lembrete não encontrado.",404);
  return {ok:true};
 }
+// Uma confirmação encerra somente a ocorrência atual, preservando recorrências.
+async function finishReminderSlot(db,slot){
+   if(slot.recurrence==="once"){
+    if(slot.auto_delete){
+     await db.prepare("DELETE FROM personal_reminder_times WHERE id=?").bind(slot.id).run();
+     const left=await db.prepare("SELECT 1 AS yes FROM personal_reminder_times WHERE reminder_id=? LIMIT 1").bind(slot.parent_id).first();
+     if(!left)await db.prepare("DELETE FROM personal_reminders WHERE id=?").bind(slot.parent_id).run();
+    }else await db.prepare("UPDATE personal_reminder_times SET status='disparado',next_at=NULL,alarm_token=NULL,notified_at=?,updated_at=? WHERE id=?").bind(now(),now(),slot.id).run();
+   }else{
+    const next=nextTime(slot.recurrence,slot.time_local,slot.weekday,Date.now()+60000);
+    const ended=!next||(slot.repeat_until&&localStamp(Date.parse(next)).slice(0,10)>slot.repeat_until);
+    if(ended){
+     if(slot.auto_delete)await db.prepare("DELETE FROM personal_reminder_times WHERE id=?").bind(slot.id).run();
+     else await db.prepare("UPDATE personal_reminder_times SET status='disparado',next_at=NULL,alarm_token=NULL,notified_at=?,updated_at=? WHERE id=?").bind(now(),now(),slot.id).run();
+     if(slot.auto_delete){
+      const left=await db.prepare("SELECT 1 AS yes FROM personal_reminder_times WHERE reminder_id=? LIMIT 1").bind(slot.parent_id).first();
+      if(!left)await db.prepare("DELETE FROM personal_reminders WHERE id=?").bind(slot.parent_id).run();
+     }
+    }else await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,alarm_token=NULL,notified_at=?,updated_at=? WHERE id=?").bind(next,now(),now(),slot.id).run();
+   }
+}
+export async function personalAlarmAction(db,user,input){
+ const action=input?.action,slotId=String(input?.slotId||""),token=String(input?.token||"");
+ if(!["confirm","snooze"].includes(action)||! /^[a-f0-9-]{36}$/i.test(slotId))fail("Ação inválida.");
+ if(!user&&!/^[a-f0-9-]{36}$/i.test(token))fail("Ação inválida.",403);
+ const row=await db.prepare("SELECT t.*,r.user_id,r.recurrence,r.repeat_until,r.auto_delete,r.id AS parent_id FROM personal_reminder_times t JOIN personal_reminders r ON r.id=t.reminder_id WHERE t.id=?").bind(slotId).first();
+ if(!row) return {ok:true,alreadyFinished:true};
+ if(user&&row.user_id!==user.id)fail("Ação inválida.",403);
+ if(!row.alarm_token)return {ok:true,alreadyFinished:true};
+ if(!user&&row.alarm_token!==token)fail("Ação inválida ou expirada.",403);
+ if(!user&&!await db.prepare("SELECT 1 AS yes FROM sessions WHERE user_id=? AND expires_at>? LIMIT 1").bind(row.user_id,now()).first())fail("Sessão encerrada.",403);
+ if(row.status!=="pendente")fail("O aviso está sendo enviado. Tente novamente.",409);
+ const claim=await db.prepare("UPDATE personal_reminder_times SET status='processando',updated_at=? WHERE id=? AND status='pendente' AND alarm_token=?").bind(now(),slotId,row.alarm_token).run();
+ if(!claim.meta?.changes)fail("Ação já processada. Atualize a página.",409);
+ try{
+  if(action==="snooze"){
+   await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,alarm_token=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+300000).toISOString(),crypto.randomUUID(),now(),slotId).run();
+  }else await finishReminderSlot(db,row);
+ }catch(error){
+  await db.prepare("UPDATE personal_reminder_times SET status='pendente',updated_at=? WHERE id=? AND status='processando'").bind(now(),slotId).run().catch(()=>{});
+  throw error;
+ }
+ return {ok:true};
+}
 export async function processPersonalReminders(env){
  const db=env.DB;
  await prunePersonalReminders(db);
@@ -174,7 +220,7 @@ export async function processPersonalReminders(env){
  // Há uma única cobrança por horário. Cron concorrente não pode ocupar a mesma linha.
  const pending=(await db.prepare("SELECT t.*,r.user_id,r.task_id,r.task_stage_id,r.schedule_entry_id,r.title,r.message,r.channels,r.auto_delete,r.recurrence,r.repeat_until,r.id AS parent_id FROM personal_reminder_times t JOIN personal_reminders r ON r.id=t.reminder_id JOIN users u ON u.id=r.user_id WHERE t.status='pendente' AND t.next_at<=? AND (t.retry_after IS NULL OR t.retry_after<=?) ORDER BY t.next_at LIMIT 20").bind(now(),now()).all()).results;
  for(const slot of pending){
-  const claim=await db.prepare("UPDATE personal_reminder_times SET status='processando',attempts=attempts+1,updated_at=? WHERE id=? AND status='pendente'").bind(now(),slot.id).run();
+  const claim=await db.prepare("UPDATE personal_reminder_times SET status='processando',attempts=attempts+1,updated_at=? WHERE id=? AND status='pendente' AND next_at=? AND (retry_after IS NULL OR retry_after<=?)").bind(now(),slot.id,slot.next_at,now()).run();
   if(!claim.meta?.changes)continue;
   try{
    const stillOwned=await db.prepare("SELECT id FROM personal_reminders WHERE id=? AND user_id=?").bind(slot.parent_id,slot.user_id).first();
@@ -185,14 +231,20 @@ export async function processPersonalReminders(env){
      (slot.task_stage_id&&!eligibleTaskStage(linkedTask,slot.user_id,slot.task_stage_id)))){
     await db.prepare("DELETE FROM personal_reminders WHERE id=?").bind(slot.parent_id).run();continue;
    }
-   const channels=asJson(slot.channels,{}),title="PET Gestão • "+slot.title.slice(0,70);
+   const channels=asJson(slot.channels,{}),alarmMinutes=Number(channels.alarmMinutes||0);
+   let alarmToken=slot.alarm_token;
+   if(alarmMinutes&&!alarmToken){
+    alarmToken=crypto.randomUUID();
+    await db.prepare("UPDATE personal_reminder_times SET alarm_token=? WHERE id=? AND status='processando'").bind(alarmToken,slot.id).run();
+   }
+   const title=alarmMinutes?slot.title.slice(0,90):"PET Gestão • "+slot.title.slice(0,70);
    const message=slot.message||"Lembrete: "+slot.title+". Confira suas atividades no PET Gestão.";
-   const route=slot.task_id?"/atividade/"+slot.task_id:slot.schedule_entry_id?"/cronograma":"/meus-lembretes";
+   const route=alarmMinutes?"/meus-lembretes":slot.task_id?"/atividade/"+slot.task_id:slot.schedule_entry_id?"/cronograma":"/meus-lembretes";
    const results={android:0,pc:0,skipped:{android:0,pc:0}};
    if(channels.android||channels.pc){
     const push=await pushWithoutMinuteDuplicates(env,{
      android:channels.android?[slot.user_id]:[],pc:channels.pc?[slot.user_id]:[]
-    },{title,body:message.slice(0,220),route,kind:"personal",taskId:slot.task_id||slot.parent_id,noticeId:slot.id},
+    },{title,body:message.slice(0,220),route,kind:alarmMinutes?"personal_alarm":"personal",taskId:alarmMinutes?slot.id:(slot.task_id||slot.parent_id),noticeId:slot.id,...(alarmMinutes?{alarmToken,alarmMinutes,slotId:slot.id}:{})},
     "personal|"+slot.id+"|"+slot.next_at);
     Object.assign(results,push);
    }
@@ -204,24 +256,9 @@ export async function processPersonalReminders(env){
     await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+Math.min(360,10*Math.max(1,slot.attempts+1))*60000).toISOString(),now(),slot.id).run();
     continue;
    }
-   if(slot.recurrence==="once"){
-    if(slot.auto_delete){
-     await db.prepare("DELETE FROM personal_reminder_times WHERE id=?").bind(slot.id).run();
-     const left=await db.prepare("SELECT 1 AS yes FROM personal_reminder_times WHERE reminder_id=? LIMIT 1").bind(slot.parent_id).first();
-     if(!left)await db.prepare("DELETE FROM personal_reminders WHERE id=?").bind(slot.parent_id).run();
-    }else await db.prepare("UPDATE personal_reminder_times SET status='disparado',next_at=NULL,notified_at=?,updated_at=? WHERE id=?").bind(now(),now(),slot.id).run();
-   }else{
-    const next=nextTime(slot.recurrence,slot.time_local,slot.weekday,Date.now()+60000);
-    const ended=!next||(slot.repeat_until&&localStamp(Date.parse(next)).slice(0,10)>slot.repeat_until);
-    if(ended){
-     if(slot.auto_delete)await db.prepare("DELETE FROM personal_reminder_times WHERE id=?").bind(slot.id).run();
-     else await db.prepare("UPDATE personal_reminder_times SET status='disparado',next_at=NULL,notified_at=?,updated_at=? WHERE id=?").bind(now(),now(),slot.id).run();
-     if(slot.auto_delete){
-      const left=await db.prepare("SELECT 1 AS yes FROM personal_reminder_times WHERE reminder_id=? LIMIT 1").bind(slot.parent_id).first();
-      if(!left)await db.prepare("DELETE FROM personal_reminders WHERE id=?").bind(slot.parent_id).run();
-     }
-    }else await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=?").bind(next,now(),now(),slot.id).run();
-   }
+   if(alarmMinutes){
+    await db.prepare("UPDATE personal_reminder_times SET status='pendente',next_at=?,retry_after=NULL,notified_at=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+alarmMinutes*60000).toISOString(),now(),now(),slot.id).run();
+   }else await finishReminderSlot(db,slot);
   }catch(error){
    console.error("PET Gestão — falha no lembrete pessoal:",String(error?.message||error).slice(0,150));
    await db.prepare("UPDATE personal_reminder_times SET status='pendente',retry_after=?,updated_at=? WHERE id=? AND status='processando'").bind(new Date(Date.now()+600000).toISOString(),now(),slot.id).run().catch(()=>{});
