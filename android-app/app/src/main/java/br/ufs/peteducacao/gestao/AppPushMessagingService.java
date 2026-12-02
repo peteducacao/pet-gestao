@@ -37,6 +37,10 @@ public class AppPushMessagingService extends FirebaseMessagingService {
         String slotId = data.get("slotId"), alarmToken = data.get("alarmToken");
         boolean alarm = "personal_alarm".equals(data.get("kind")) && slotId != null && alarmToken != null
                 && slotId.matches("[a-fA-F0-9-]{36}") && alarmToken.matches("[a-fA-F0-9-]{36}");
+        if ("personal_alarm".equals(data.get("kind"))) {
+            // Firebase pode entregar uma mensagem que já perdeu a validade no servidor.
+            if (!alarm || !AlarmActionReceiver.isActive(this, slotId, alarmToken)) return;
+        }
         int requestCode = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
         PendingIntent pending = PendingIntent.getActivity(this, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
