@@ -1986,7 +1986,7 @@ function captureReminderEditor(){
   message:form.elements.message?.value||"",
   channels:{email:false,android:true,pc:true},
   autoDelete:form.elements.autoDelete?.checked===true,
-  alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,
+  alarmMode:form.elements.alarmMode?.checked===true,
   repeatUntil:form.elements.repeatUntil?.value||""
  };
  state.reminderRecurrence=form.elements.recurrence?.value||"once";
@@ -1998,7 +1998,7 @@ function openReminderEditor(item=null){
  state.reminderDraft={reminderType:item?(item.taskId?"task":"custom"):"task",
   taskId:item?.taskId||"",taskStageId:item?.taskStageId||"",title:item?.title||"",message:item?.message||"",
   channels:{email:false,android:true,pc:true},
-  autoDelete:item?.autoDelete??true,alarmMinutes:item?.alarmMinutes||0,repeatUntil:item?.repeatUntil||""};
+  autoDelete:item?.autoDelete??true,alarmMode:item?.alarmMode??!!item?.alarmMinutes,repeatUntil:item?.repeatUntil||""};
  state.reminderSchedules=item?.schedules?.map(x=>item.recurrence==="once"?{at:x.at}:{time:x.at,weekday:x.weekday})||
   [reminderDefaultSlot(state.reminderRecurrence)];
  render();
@@ -2045,15 +2045,15 @@ function renderPersonalReminders(){
      '</span></div></div>':"")+
     '<p class="reminder-stage-hint">Escolha a etapa em que vai atuar. O horário abaixo é apenas uma sugestão: você pode escolher o dia 28, por exemplo, e receber somente nesse dia, sem avisos deste lembrete nos dias anteriores.</p>':"")+
    (!pending.length?'<p class="field-hint">Você não possui pendências ativas. Use Personalizado para criar um aviso pessoal.</p>':""))+
-  '<label '+(draft.alarmMinutes?'hidden style="display:none"':"")+'>Repetir<select class="select" name="recurrence" id="reminder-recurrence">'+
+  '<label '+(draft.alarmMode?'hidden style="display:none"':"")+'>Repetir<select class="select" name="recurrence" id="reminder-recurrence">'+
   [["once","Uma vez (um ou vários dias)"],["daily","Todos os dias"],["weekly","Semanalmente"]].map(([v,l])=>opt(v,l,mode)).join("")+'</select></label>'+
   renderReminderSlots()+
   (mode==="once"?"":'<label>Repetir até (opcional)<input type="date" name="repeatUntil" value="'+esc(draft.repeatUntil||"")+'"></label>')+
   '<label>Mensagem (opcional)<textarea name="message" maxlength="200" rows="2" placeholder="Se ficar vazio, o PET Gestão usa a mensagem padrão.">'+esc(draft.message||"")+'</textarea></label>'+
-  '<div class="reminder-alarm-card"><label class="reminder-alarm-toggle"><span class="reminder-alarm-icon">'+ico("bell")+'</span><span class="reminder-alarm-copy"><strong>Modo alarme</strong><small>Repetir até confirmar o lembrete.</small></span><input id="reminder-alarm-mode" type="checkbox" role="switch" name="alarmMode" '+(draft.alarmMinutes?"checked":"")+'><span class="reminder-alarm-switch" aria-hidden="true"></span></label>'+
-  (draft.alarmMinutes?'<label class="reminder-alarm-interval">Repetir a cada<select class="select" name="alarmMinutes">'+[1,2,5,10,15,30].map(n=>opt(String(n),n+(n===1?" minuto":" minutos"),String(draft.alarmMinutes))).join("")+'</select></label>':"")+'</div>'+
-  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após '+(draft.alarmMinutes?"confirmar":"notificar")+'</span></label>'+
-  '<p class="field-hint">'+(draft.alarmMinutes?"Ativado: exclui o lembrete somente após confirmar todos os horários. Adiar ou dispensar não exclui o lembrete. Desativado: encerra o alarme ao confirmar, mas mantém o histórico.":"Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.")+'</p></div>'+
+  '<div class="reminder-alarm-card"><label class="reminder-alarm-toggle"><span class="reminder-alarm-icon">'+ico("bell")+'</span><span class="reminder-alarm-copy"><strong>Modo alarme</strong><small>Permite confirmar ou adiar 5 minutos pela notificação.</small></span><input id="reminder-alarm-mode" type="checkbox" role="switch" name="alarmMode" '+(draft.alarmMode?"checked":"")+'><span class="reminder-alarm-switch" aria-hidden="true"></span></label>'+
+  '</div>'+
+  '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após '+(draft.alarmMode?"confirmar":"notificar")+'</span></label>'+
+  '<p class="field-hint">'+(draft.alarmMode?"Ativado: exclui o lembrete somente após confirmar todos os horários. Adiar ou dispensar não exclui o lembrete. Desativado: encerra o alarme ao confirmar, mas mantém o histórico.":"Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.")+'</p></div>'+
   '<div class="reminder-form-actions"><button type="button" class="button ghost" data-do="reminder-close">Cancelar</button><button class="button primary" type="submit">'+ico("check")+' Salvar lembrete</button></div>'+
   '</form></section>';
  const items=state.reminderItems||[];
@@ -4681,7 +4681,7 @@ async function handleSubmit(e){
    const payload={taskId:type==="task"?task.id:null,scheduleEntryId:null,taskStageId:chosenStage?.id||null,title:type==="task"?task.title:String(f.title||"").trim(),
     message:f.message||"",recurrence:f.recurrence,repeatUntil:f.repeatUntil||null,
     channels:{email:false,android:true,pc:true},
-    autoDelete:form.elements.autoDelete.checked,alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,schedules};
+    autoDelete:form.elements.autoDelete.checked,alarmMode:form.elements.alarmMode?.checked===true,schedules};
    const button=form.querySelector('button[type="submit"]');
    if(button)button.disabled=true;
    try{

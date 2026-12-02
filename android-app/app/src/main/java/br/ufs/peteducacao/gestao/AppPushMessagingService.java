@@ -57,14 +57,9 @@ public class AppPushMessagingService extends FirebaseMessagingService {
                 .setContentIntent(pending);
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (alarm) {
-            String interval = data.get("alarmMinutes");
-            String summary = "Repetir até confirmar";
-            if (interval != null && interval.matches("1|2|5|10|15|30")) {
-                summary = "A cada " + interval + ("1".equals(interval) ? " minuto" : " minutos");
-            }
             builder.setSubText("Modo alarme")
                     .setStyle(new Notification.BigTextStyle().setBigContentTitle(title)
-                            .bigText(body).setSummaryText(summary))
+                            .bigText(body))
                     .setOnlyAlertOnce(false)
                     .setShowWhen(true)
                     .setWhen(System.currentTimeMillis());

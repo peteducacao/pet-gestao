@@ -91,7 +91,7 @@ async function deliver(env,token,message){
    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access},
    body:JSON.stringify({message:{
     token,android:{priority:"HIGH",ttl:message.alarmToken?"60s":"86400s"},
-    data:{title:message.title.slice(0,90),body:message.body.slice(0,220),route:message.route,kind:message.kind,...(message.alarmToken?{alarmToken:message.alarmToken,slotId:message.slotId,alarmMinutes:String(message.alarmMinutes),alarmSentAt:String(message.alarmSentAt||Date.now())}:{})}
+    data:{title:message.title.slice(0,90),body:message.body.slice(0,220),route:message.route,kind:message.kind,...(message.alarmToken?{alarmToken:message.alarmToken,slotId:message.slotId,alarmSentAt:String(message.alarmSentAt||Date.now())}:{})}
    }})
  });
  if(response.ok)return {status:"sent"};
