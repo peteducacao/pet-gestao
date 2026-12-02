@@ -1986,6 +1986,7 @@ function captureReminderEditor(){
   message:form.elements.message?.value||"",
   channels:{email:false,android:form.elements.android?.checked===true,pc:form.elements.pc?.checked===true},
   autoDelete:form.elements.autoDelete?.checked===true,
+  alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,
   repeatUntil:form.elements.repeatUntil?.value||""
  };
  state.reminderRecurrence=form.elements.recurrence?.value||"once";
@@ -1997,7 +1998,7 @@ function openReminderEditor(item=null){
  state.reminderDraft={reminderType:item?(item.taskId?"task":"custom"):"task",
   taskId:item?.taskId||"",taskStageId:item?.taskStageId||"",title:item?.title||"",message:item?.message||"",
   channels:item?.channels||{email:false,android:true,pc:true},
-  autoDelete:item?.autoDelete??true,repeatUntil:item?.repeatUntil||""};
+  autoDelete:item?.autoDelete??true,alarmMinutes:item?.alarmMinutes||0,repeatUntil:item?.repeatUntil||""};
  state.reminderSchedules=item?.schedules?.map(x=>item.recurrence==="once"?{at:x.at}:{time:x.at,weekday:x.weekday})||
   [reminderDefaultSlot(state.reminderRecurrence)];
  render();
@@ -2049,8 +2050,10 @@ function renderPersonalReminders(){
   '<fieldset class="reminder-channels"><legend>Receber por</legend>'+
   [["android","Celular"],["pc","PC"]].map(([key,label])=>
    '<label><input type="checkbox" name="'+key+'" '+(draft.channels?.[key]?"checked":"")+'> '+label+'</label>').join("")+'</fieldset>'+
+  '<div class="reminder-alarm-card"><label class="reminder-alarm-toggle"><span class="reminder-alarm-icon">'+ico("bell")+'</span><span class="reminder-alarm-copy"><strong>Modo alarme</strong><small>Repetir até confirmar o lembrete.</small></span><input id="reminder-alarm-mode" type="checkbox" role="switch" name="alarmMode" '+(draft.alarmMinutes?"checked":"")+'><span class="reminder-alarm-switch" aria-hidden="true"></span></label>'+
+  (draft.alarmMinutes?'<label class="reminder-alarm-interval">Repetir a cada<select class="select" name="alarmMinutes">'+[1,2,5,10,15,30].map(n=>opt(String(n),n+(n===1?" minuto":" minutos"),String(draft.alarmMinutes))).join("")+'</select></label>':"")+'</div>'+
   '<div class="reminder-auto-card"><label class="reminder-auto-toggle"><input type="checkbox" name="autoDelete" '+(draft.autoDelete?"checked":"")+'><span>Excluir automaticamente após notificar</span></label>'+
-  '<p class="field-hint">Ativado: remove os horários após avisar e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.</p></div>'+
+  '<p class="field-hint">Ativado: remove os horários após avisar (ou após confirmar, no modo alarme) e apaga o lembrete quando terminar. Desativado: mantém o histórico para você excluir manualmente.</p></div>'+
   '<div class="reminder-form-actions"><button type="button" class="button ghost" data-do="reminder-close">Cancelar</button><button class="button primary" type="submit">'+ico("check")+' Salvar lembrete</button></div>'+
   '</form></section>';
  const items=state.reminderItems||[];
@@ -2070,7 +2073,9 @@ function renderPersonalReminders(){
    return '<article class="reminder-list-row"><div class="reminder-list-icon">'+ico(item.taskId?"calendar":"bell")+'</div>'+
     '<div class="reminder-list-info"><strong>'+esc(item.title)+'</strong><p class="reminder-list-dates">'+ico("clock")+' '+esc(dates)+'</p>'+
     '<div class="reminder-list-meta"><span>'+esc(origin)+'</span><span>'+active.length+' '+(active.length===1?"horário ativo":"horários ativos")+'</span>'+
-    (item.autoDelete?'<span>Exclusão automática</span>':"")+'</div></div>'+
+    (item.alarmMinutes?'<span>Modo alarme · '+item.alarmMinutes+' min</span>':"")+
+    (item.autoDelete?'<span>Exclusão automática</span>':"")+'</div>'+
+    times.filter(x=>x.alarmActive).map(x=>'<div class="reminder-alarm-actions"><span>Alarme ativo</span><button class="button ghost" type="button" data-do="reminder-alarm-confirm" data-id="'+esc(x.id)+'">Confirmar</button><button class="button ghost" type="button" data-do="reminder-alarm-snooze" data-id="'+esc(x.id)+'">Adiar 5 min</button></div>').join("")+'</div>'+
     '<div class="reminder-list-actions"><button type="button" class="button ghost reminder-edit-action" data-do="reminder-edit" data-id="'+esc(item.id)+'">'+ico("edit")+' <span>Editar</span></button>'+
     '<button type="button" class="button ghost reminder-delete-action" data-do="reminder-delete" data-id="'+esc(item.id)+'">'+ico("trash")+' <span>Excluir</span></button></div></article>';
   }).join("")+'</div>':'<p class="field-hint">Nenhum lembrete cadastrado. Crie seu primeiro aviso acima.</p>')+'</section>';
@@ -3846,6 +3851,11 @@ async function handleClick(e){
   }finally{if(b.isConnected)b.disabled=false}
   return;
  }
+ if(action==="reminder-alarm-confirm"||action==="reminder-alarm-snooze"){
+  try{await request("/personal-reminders/alarm-action","POST",{slotId:tid,action:action.endsWith("confirm")?"confirm":"snooze"});
+   state.reminderLoadedFor=null;await loadPersonalReminders();setToast(action.endsWith("confirm")?"Lembrete confirmado.":"Lembrete adiado por 5 minutos.");
+  }catch(error){setToast(error.message)}return;
+ }
  if(action==="reminder-new"){openReminderEditor();return}
  if(action==="reminder-close"){
   state.reminderEditing=false;state.reminderDraft=null;state.reminderSchedules=[];render();return;
@@ -4677,7 +4687,7 @@ async function handleSubmit(e){
    const payload={taskId:type==="task"?task.id:null,scheduleEntryId:null,taskStageId:chosenStage?.id||null,title:type==="task"?task.title:String(f.title||"").trim(),
     message:f.message||"",recurrence:f.recurrence,repeatUntil:f.repeatUntil||null,
     channels:{email:false,android:form.elements.android.checked,pc:form.elements.pc.checked},
-    autoDelete:form.elements.autoDelete.checked,schedules};
+    autoDelete:form.elements.autoDelete.checked,alarmMinutes:form.elements.alarmMode?.checked?Number(form.elements.alarmMinutes?.value||1):0,schedules};
    if(!payload.channels.android&&!payload.channels.pc)
     return setToast("Escolha celular ou PC para o lembrete.");
    const button=form.querySelector('button[type="submit"]');
@@ -4826,6 +4836,7 @@ async function handleChange(e){
    state.reminderSchedules=[reminderDefaultSlot("once",selected,stage)];
   render();return;
  }
+ if(t.id==="reminder-alarm-mode"){captureReminderEditor();render();return;}
  if(t.id==="reminder-recurrence"){
   captureReminderEditor();
   state.reminderRecurrence=t.value;
