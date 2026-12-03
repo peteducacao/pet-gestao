@@ -53,6 +53,11 @@ export async function saveAdminReminder(db,user,input,id=null){
  }
  return {ok:true,id,scheduledAt:item.scheduledAt,recipientCount:item.recipients.length};
 }
+export async function clearAdminReminderHistory(db){
+ // Nunca apagar lembretes agendados ou em processamento.
+ const result=await db.prepare("DELETE FROM admin_reminders WHERE status IN ('enviado','parcial','falhou','cancelado','sem_dispositivos')").run();
+ return {ok:true,deleted:Number(result.meta?.changes||0)};
+}
 export async function cancelAdminReminder(db,id){
  const now=stamp(),changed=await db.prepare("UPDATE admin_reminders SET status='cancelado',updated_at=? WHERE id=? AND status='pendente'").bind(now,id).run();
  if(!changed.meta?.changes)fail("Este lembrete já foi processado ou cancelado.",409);

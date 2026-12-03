@@ -3239,14 +3239,10 @@ function renderAdminReminders(){
  '<p class="field-hint">Antes de enviar, confira os celulares e computadores disponíveis. Os destinatários precisam ter avisos habilitados e dispositivo vinculado. Agendamentos são verificados a cada minuto.</p>'+
  '<div class="admin-reminder-actions"><button class="button primary" type="submit">'+ico("bell")+' '+(item?"Salvar alterações":"Confirmar envio")+'</button>'+
  (item?'<button type="button" class="button ghost" data-do="admin-reminder-reset">Cancelar edição</button>':"")+'</div></form></section>'+
- '<section class="card card-pad admin-panel"><div class="section-head"><div><h2>Histórico e agendamentos</h2><p>Acompanhe o resultado de cada envio.</p></div><button type="button" class="button ghost" data-do="admin-reminder-refresh">Atualizar</button></div><div id="admin-reminder-history"><p>Carregando lembretes...</p></div></section>';
+ '<section class="card card-pad admin-panel"><div class="section-head"><div><h2>Histórico e agendamentos</h2><p>Acompanhe o resultado de cada envio.</p></div><div class="admin-reminder-history-actions"><button type="button" class="button ghost" data-do="admin-reminder-refresh">Atualizar</button><button type="button" class="button ghost admin-reminder-clear" data-do="admin-reminder-clear" disabled>'+ico("trash")+' Limpar histórico</button></div></div><div id="admin-reminder-history"><p>Carregando lembretes...</p></div></section>';
 }
 function adminReminderStatus(x){
- if(x.status==="enviado"){
-  const mobile=Number(x.mobile_count||0),pc=Number(x.pc_count||0);
-  return mobile&&pc?"Enviado para celular e PC":mobile?"Enviado para celular":pc?"Enviado somente para PC":"Envio registrado";
- }
- return ({pendente:"Aguardando envio",processando:"Enviando...",parcial:"Enviado parcialmente",falhou:"Não enviado",cancelado:"Cancelado",sem_dispositivos:"Não enviado — sem dispositivo disponível"})[x.status]||x.status;
+ return ({pendente:"Aguardando envio",processando:"Enviando...",enviado:"Enviado",parcial:"Enviado parcialmente",falhou:"Não enviado",cancelado:"Cancelado",sem_dispositivos:"Não enviado"})[x.status]||x.status;
 }
 function adminReminderChannelText(count,details){
  if(!details)return count?count+" envio(s) aceito(s)":"Não enviado · motivo não registrado";
@@ -3273,6 +3269,7 @@ async function loadAdminReminders(){
   const r=await request("/admin/reminders","GET",undefined,"admin");
   if(me?.id!==owner||!box.isConnected)return;
   state.adminReminderItems=r.items||[];box.innerHTML=renderAdminReminderHistory(state.adminReminderItems);
+  const clear=$('[data-do="admin-reminder-clear"]');if(clear)clear.disabled=!state.adminReminderItems.some(x=>["enviado","parcial","falhou","cancelado","sem_dispositivos"].includes(x.status));
  }catch(e){if(box.isConnected)box.innerHTML='<p class="mail-history-error">'+esc(e.message)+'</p>'}
 }
 async function submitAdminReminder(form){
@@ -3806,6 +3803,12 @@ async function handleClick(e){
  e.preventDefault();
  const action=b.dataset.do,tid=b.dataset.id;
  if(action==="admin-reminder-refresh"){await loadAdminReminders();return}
+ if(action==="admin-reminder-clear"){
+  if(!await askConfirm("Limpar o histórico de envios finalizados e cancelados? Os lembretes agendados e em processamento serão mantidos.",{title:"Limpar histórico",confirmLabel:"Limpar histórico"}))return;
+  b.disabled=true;
+  try{await request("/admin/reminders/clear","POST",{},"admin");await loadAdminReminders();setToast("Histórico de lembretes limpo.");}
+  catch(error){if(b.isConnected)b.disabled=false;throw error;}return;
+ }
  if(action==="admin-reminder-reset"){state.adminReminderEditing=null;render();return}
  if(action==="admin-reminder-edit"){
   const item=state.adminReminderItems.find(x=>x.id===tid&&x.status==="pendente");

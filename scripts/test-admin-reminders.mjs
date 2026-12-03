@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const source=await readFile(new URL("../worker/src/admin-reminders.js",import.meta.url),"utf8");
-const api=new Function(source.replace(/^import .*;$/m,"const pushNotificationToChannels=()=>{throw Error('no real push')};").replace(/export /g,"")+";return {reminderDate,resolveAdminReminder,saveAdminReminder,cancelAdminReminder,processAdminReminders,adminReminderTargets,previewAdminReminder}")();
+const api=new Function(source.replace(/^import .*;$/m,"const pushNotificationToChannels=()=>{throw Error('no real push')};").replace(/export /g,"")+";return {reminderDate,resolveAdminReminder,saveAdminReminder,cancelAdminReminder,processAdminReminders,adminReminderTargets,previewAdminReminder,clearAdminReminderHistory}")();
 const instant=Date.parse("2026-12-03T12:00:00Z");
 assert.equal(api.reminderDate("2026-12-03T10:00",instant),"2026-12-03T13:00:00.000Z");
 assert.equal(api.reminderDate(null,instant),"2026-12-03T12:00:00.000Z");
@@ -18,6 +18,7 @@ const db={prepare(sql){let args=[];return {bind(...v){args=v;return this;},async
  throw Error(sql);
  },async first(){if(sql.startsWith("SELECT COUNT(*)"))return {total:sql.includes("push_devices")?Number(args.includes("a")):args[1]==="pc"?Number(args.includes("b")):0};throw Error(sql)},async run(){
  if(sql.startsWith("INSERT INTO admin_reminders")){const [id,creator_id,audience,target_ids,recipients,title,message,scheduled_at,created_at,updated_at]=args;rows.set(id,{id,creator_id,audience,target_ids,recipients,title,message,scheduled_at,created_at,updated_at,status:"pendente"});return {meta:{changes:1}}}
+ if(sql.startsWith("DELETE FROM admin_reminders WHERE status IN")){let changes=0;for(const [id,r] of rows){if(["enviado","parcial","falhou","cancelado","sem_dispositivos"].includes(r.status)){rows.delete(id);changes++;}}return {meta:{changes}}}
  if(sql.includes("SET status='cancelado'")){const r=rows.get(args[1]);if(r?.status!=="pendente")return {meta:{changes:0}};r.status="cancelado";return {meta:{changes:1}}}
  if(sql.includes("SET status='processando'")){const r=rows.get(args[1]);if(r?.status!=="pendente"||r.updated_at!==args[2])return {meta:{changes:0}};r.status="processando";r.updated_at=args[0];return {meta:{changes:1}}}
  if(sql.includes("SET status=?,mobile_count")){const r=rows.get(args[9]);Object.assign(r,{status:args[0],mobile_count:args[1],pc_count:args[2],expected_count:args[3],eligible_count:args[4],channel_details:args[8]});return {meta:{changes:1}}}
@@ -59,3 +60,20 @@ await api.processAdminReminders({DB:db},partial.id,async()=>({android:1,pc:0}));
 const failed=await api.saveAdminReminder(db,admin,input);
 await api.processAdminReminders({DB:db},failed.id,async()=>({android:0,pc:0}));assert.equal(rows.get(failed.id).status,"falhou");
 console.log("Lembretes administrativos: destinatários, consentimento, envio, deduplicação, agendamento, edição, cancelamento e falhas OK (sem notificação real).");
+
+const keepScheduled=await api.saveAdminReminder(db,admin,{...input,sendAt:future});
+const keepProcessing=await api.saveAdminReminder(db,admin,input);rows.get(keepProcessing.id).status="processando";
+const cleared=await api.clearAdminReminderHistory(db);
+assert.equal(cleared.deleted,5,"Remove somente os cinco registros finalizados");
+assert.equal(rows.size,2);
+assert.equal(rows.get(keepScheduled.id).status,"pendente");
+assert.equal(rows.get(keepProcessing.id).status,"processando");
+assert.equal((await api.clearAdminReminderHistory(db)).deleted,0);
+const ui=await readFile(new URL("../app-live.js",import.meta.url),"utf8");
+const statusCode=ui.slice(ui.indexOf("function adminReminderStatus("),ui.indexOf("function adminReminderChannelText("));
+const statusLabel=new Function(statusCode+";return adminReminderStatus")();
+assert.equal(statusLabel({status:"enviado",mobile_count:0,pc_count:1}),"Enviado");
+assert.equal(statusLabel({status:"enviado",mobile_count:1,pc_count:0}),"Enviado");
+assert.equal(statusLabel({status:"enviado",mobile_count:1,pc_count:1}),"Enviado");
+assert.equal(statusLabel({status:"parcial"}),"Enviado parcialmente");
+console.log("Limpeza do histórico: mantém agendados e em processamento; status Enviado simplificado.");
