@@ -1815,7 +1815,7 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
   }
 export default {fetch:fetchApi,scheduled:(event,env,ctx)=>ctx.waitUntil((async()=>{
  // Alarmes pessoais não devem depender do êxito das rotinas de manutenção.
- await processAdminReminders(env).catch(error=>console.error("PET Gestão — cron administrativo:",String(error?.message||error).slice(0,150)));
+ ctx.waitUntil(processAdminReminders(env).catch(error=>console.error("PET Gestão — cron administrativo:",String(error?.message||error).slice(0,150))));
  await processPersonalReminders(env).catch(error=>console.error("PET Gestão — cron pessoal:",String(error?.message||error).slice(0,150)));
  await purgeIncompleteAttachments(env.DB).catch(error=>console.error("PET Gestão — limpeza:",String(error?.message||error).slice(0,150)));
  await autoCompleteCollectiveEvents(env).catch(error=>console.error("PET Gestão — conclusão coletiva:",String(error?.message||error).slice(0,150)));
