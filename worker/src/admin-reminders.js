@@ -90,7 +90,7 @@ export async function processAdminReminders(env,onlyId=null,send=pushNotificatio
     const targets=await adminReminderTargets(db,ids,stamp());
     expected+=targets.expected;eligible+=targets.eligible;
     if(!targets.expected)continue;
-    const result=await send(env,targets,{title:item.title,body:item.message,route:"/inicio",kind:"admin_reminder",taskId:item.id},"admin-reminder|"+item.id);
+    const result=await send(env,targets,{title:item.title,body:item.message,route:"/inicio",kind:"admin_reminder",taskId:item.id,noticeId:item.id},"admin-reminder|"+item.id);
     mobile+=Number(result.android||0);pc+=Number(result.pc||0);
    }
   }catch(e){error="Envio interrompido; alguns dispositivos podem ter recebido o aviso.";console.error("PET Gestão — lembrete administrativo:",String(e?.message||e).slice(0,150))}
