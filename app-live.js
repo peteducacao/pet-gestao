@@ -804,7 +804,7 @@ async function request(path,method="GET",payload,scope){
 }
 
 /* Ponte segura do APK Android: token temporário em memória, registro só com login. */
-let androidPush=null,registeredPushFor="",pushRegisterPromise=null;
+let androidPush=null,registeredPushFor="",registeredPushSession="",pushRegisterPromise=null;
 window.petGestaoPushToken=function(deviceToken,deviceId){
  if(typeof deviceToken!=="string"||typeof deviceId!=="string")return;
  if(!/^[A-Za-z0-9:_-]{40,4096}$/.test(deviceToken)||
@@ -812,15 +812,17 @@ window.petGestaoPushToken=function(deviceToken,deviceId){
  androidPush={token:deviceToken,deviceId};
  void registerNativePush();
 };
-async function registerNativePush(){
+async function registerNativePush(force=false){
  if(!androidPush||!token||!me||me.mustChangePassword)return;
- const userId=me.id,identity=userId+"|"+androidPush.deviceId+"|"+androidPush.token;
- if(identity===registeredPushFor||pushRegisterPromise)return pushRegisterPromise;
+ const userId=me.id,session=token,device=androidPush,identity=userId+"|"+device.deviceId+"|"+device.token;
+ if(pushRegisterPromise){await pushRegisterPromise;if(token!==session||me?.id!==userId)return;}
+ if(!force&&identity===registeredPushFor&&registeredPushSession===session)return;
  pushRegisterPromise=(async()=>{
-  await request("/push/register","POST",androidPush);
-  registeredPushFor=identity;
+  await request("/push/register","POST",device);
+  if(me?.id!==userId||token!==session)return;
+  registeredPushFor=identity;registeredPushSession=session;
   const result=await request("/push/preferences");
-  if(me?.id!==userId)return;
+  if(me?.id!==userId||token!==session)return;
   state.pushData=result;
   if(routeParts().page==="conta")render();
  })().catch(err=>console.warn("PET Gestão: dispositivo Android não cadastrado:",err.message))
@@ -842,11 +844,11 @@ async function loadPushPreferencesForActiveUser(){
 }
 function renderPushPreferences(){
  const count=Number(state.pushData?.registeredDevices||0);
- const connected=!!androidPush&&registeredPushFor.startsWith(String(me?.id||"")+"|");
+ const connected=!!androidPush&&registeredPushSession===token&&registeredPushFor.startsWith(String(me?.id||"")+"|");
  const status=connected?"Este celular está conectado e pronto para receber avisos.":
   count>0?count+" celular(es) vinculado(s) à sua conta. Abra o aplicativo para ativar neste aparelho.":
   "Para receber no celular, instale o APK e permita as notificações.";
- return '<section class="account-push-panel account-channel-card"><div class="account-push-heading"><span class="account-push-icon">'+ico("bell")+'</span><div><h3 id="profile-push-title">Celular Android</h3><p>'+esc(status)+'</p></div></div></section>';
+ return '<section class="account-push-panel account-channel-card"><div class="account-push-heading"><span class="account-push-icon">'+ico("bell")+'</span><div><h3 id="profile-push-title">Celular Android</h3><p>'+esc(status)+'</p></div></div>'+(androidPush?'<div class="admin-reminder-actions"><button class="button ghost" type="button" data-do="test-push">Testar notificação no celular</button></div>':"")+'</section>';
 }
 const NOTICE_KINDS_UI=[["create","Nova demanda","Quando uma demanda é cadastrada"],
  ["review","Revisão de texto","Quando há revisão ou correção"],
@@ -3234,17 +3236,34 @@ function renderAdminReminders(){
  '<label>Mensagem<textarea name="message" maxlength="220" rows="4" required placeholder="Escreva seu lembrete...">'+esc(item?.message||"")+'</textarea></label>'+
  '<label>Quando enviar?<select class="select" id="admin-reminder-timing" name="timing">'+opt("now","Enviar agora",item?"scheduled":"now")+opt("scheduled","Agendar envio",item?"scheduled":"now")+'</select></label>'+
  '<label id="admin-reminder-date" '+(item?"":'hidden')+'>Data e horário (Sergipe)<input type="datetime-local" name="sendAt" value="'+esc(when)+'" '+(item?"required":"disabled")+'></label>'+
- '<p class="field-hint">Recebem os destinatários com canal de avisos habilitado e dispositivo conectado. O agendamento é verificado a cada minuto.</p>'+
+ '<p class="field-hint">Antes de enviar, confira os celulares e computadores disponíveis. Os destinatários precisam ter avisos habilitados e dispositivo vinculado. Agendamentos são verificados a cada minuto.</p>'+
  '<div class="admin-reminder-actions"><button class="button primary" type="submit">'+ico("bell")+' '+(item?"Salvar alterações":"Confirmar envio")+'</button>'+
  (item?'<button type="button" class="button ghost" data-do="admin-reminder-reset">Cancelar edição</button>':"")+'</div></form></section>'+
  '<section class="card card-pad admin-panel"><div class="section-head"><div><h2>Histórico e agendamentos</h2><p>Acompanhe o resultado de cada envio.</p></div><button type="button" class="button ghost" data-do="admin-reminder-refresh">Atualizar</button></div><div id="admin-reminder-history"><p>Carregando lembretes...</p></div></section>';
 }
+function adminReminderStatus(x){
+ if(x.status==="enviado"){
+  const mobile=Number(x.mobile_count||0),pc=Number(x.pc_count||0);
+  return mobile&&pc?"Enviado para celular e PC":mobile?"Enviado para celular":pc?"Enviado somente para PC":"Envio registrado";
+ }
+ return ({pendente:"Aguardando envio",processando:"Enviando...",parcial:"Enviado parcialmente",falhou:"Não enviado",cancelado:"Cancelado",sem_dispositivos:"Não enviado — sem dispositivo disponível"})[x.status]||x.status;
+}
+function adminReminderChannelText(count,details){
+ if(!details)return count?count+" envio(s) aceito(s)":"Não enviado · motivo não registrado";
+ if(!details.registered)return "Não enviado · nenhum aparelho vinculado";
+ if(!details.enabled)return "Não enviado · avisos desativados";
+ if(!details.available)return "Não enviado · nenhum aparelho com avisos habilitados";
+ if(!count)return "Não enviado · serviço não aceitou";
+ return count+" de "+details.available+" envio(s) aceito(s)";
+}
+function adminReminderChannels(x){
+ return '<div class="admin-reminder-channel-results">'+[["mobile","Celular","bell",x.mobile_count],["pc","Computador","monitor",x.pc_count]].map(([key,label,iconName,value])=>'<div class="admin-reminder-channel-result">'+ico(iconName)+'<div><strong>'+label+'</strong><small>'+esc(adminReminderChannelText(Number(value||0),x.channelDetails?.[key]))+'</small></div></div>').join("")+'</div><p class="field-hint">Envio aceito pelo serviço de notificação; não confirma recebimento ou leitura no aparelho.</p>';
+}
 function renderAdminReminderHistory(items){
- const labels={pendente:"Agendado / na fila",processando:"Processando",enviado:"Aceito pelos serviços",parcial:"Envio parcial",falhou:"Falha no envio",cancelado:"Cancelado",sem_dispositivos:"Sem dispositivos disponíveis"};
- return items.length?items.map(x=>'<article class="mail-history-item admin-reminder-history-item"><div class="mail-history-header"><strong>'+esc(x.title)+'</strong><span class="mail-state">'+esc(labels[x.status]||x.status)+'</span></div>'+
+ return items.length?items.map(x=>'<article class="mail-history-item admin-reminder-history-item"><div class="mail-history-header"><strong>'+esc(x.title)+'</strong><span class="mail-state mail-state-'+esc(x.status==="enviado"?"enviado":x.status==="falhou"||x.status==="sem_dispositivos"?"falhou":x.status==="parcial"?"pendente":x.status)+'">'+esc(adminReminderStatus(x))+'</span></div>'+
  '<p class="admin-reminder-message">'+esc(x.message)+'</p><div class="mail-history-meta">'+esc(adminReminderDate(x.scheduled_at))+' · '+(x.recipients||[]).length+' destinatário(s)</div>'+
  '<details><summary>Ver destinatários</summary><p>'+esc((x.recipients||[]).map(u=>u.name).join(", "))+'</p></details>'+
- (x.sent_at?'<p class="field-hint">Celular: '+Number(x.mobile_count||0)+' · PC: '+Number(x.pc_count||0)+' · Dispositivos disponíveis: '+Number(x.expected_count||0)+'. Aceitação do serviço não garante leitura no aparelho.</p>':"")+
+ (x.sent_at?adminReminderChannels(x):"")+
  (x.error_message?'<p class="mail-history-error">'+esc(x.error_message)+'</p>':"")+
  (x.status==="pendente"?'<div class="admin-reminder-actions">'+(Date.parse(x.scheduled_at)>Date.now()?'<button class="button ghost" type="button" data-do="admin-reminder-edit" data-id="'+esc(x.id)+'">Editar</button>':"")+'<button class="button ghost" type="button" data-do="admin-reminder-cancel" data-id="'+esc(x.id)+'">Cancelar envio</button></div>':"")+'</article>').join(""):empty("Nenhum lembrete registrado");
 }
@@ -3264,8 +3283,14 @@ async function submitAdminReminder(form){
  const submit=form.querySelector('button[type="submit"]');if(submit.disabled)return;
  submit.disabled=true;
  try{
-  if(!await askConfirm(f.timing==="scheduled"?"Confirmar este agendamento?":"Enviar esta notificação aos destinatários selecionados agora?",{title:item?"Salvar lembrete":"Confirmar lembrete",confirmLabel:f.timing==="scheduled"?"Agendar":"Enviar"}))return;
-  const result=await request("/admin/reminders"+(item?"/"+encodeURIComponent(item.id):""),item?"PUT":"POST",{audience:f.audience,targetIds,title:f.title,message:f.message,sendAt:f.timing==="scheduled"?f.sendAt:null},"admin");
+  const payload={audience:f.audience,targetIds,title:f.title,message:f.message,sendAt:f.timing==="scheduled"?f.sendAt:null};
+  if(androidPush)await registerNativePush(true);
+  const preview=await request("/admin/reminders/preview","POST",payload,"admin");
+  const mobile=preview.details.mobile,pc=preview.details.pc;
+  const info=(label,channel)=>label+": "+channel.available+" disponível(is)"+(!channel.available?(!channel.registered?" (nenhum vinculado)":!channel.enabled?" (avisos desativados)":" (sem vínculo elegível)"):"")+".";
+  const description=preview.recipientCount+" destinatário(s). "+info("Celular",mobile)+" "+info("Computador",pc)+" "+(f.timing==="scheduled"?"Disponibilidade poderá mudar até o horário agendado. Confirmar agendamento?":!mobile.available&&!pc.available?"Nenhum dispositivo pode receber agora. Deseja registrar mesmo assim?":"Confirma o envio?");
+  if(!await askConfirm(description,{title:item?"Salvar lembrete":"Confirmar lembrete",confirmLabel:f.timing==="scheduled"?"Agendar":"Enviar"}))return;
+  const result=await request("/admin/reminders"+(item?"/"+encodeURIComponent(item.id):""),item?"PUT":"POST",payload,"admin");
   state.adminReminderEditing=null;render();setToast(f.timing==="scheduled"?"Lembrete agendado.":"Lembrete registrado na fila de envio. Atualize o histórico para conferir.");
  }finally{if(submit.isConnected)submit.disabled=false}
 }
@@ -4134,8 +4159,9 @@ async function handleClick(e){
   return;
  }
  if(action==="test-push"){
-   if(!androidPush||!me||!registeredPushFor.startsWith(me.id+"|"))
-     return setToast("Abra o APK atualizado, entre na conta e permita notificações.");
+   if(!androidPush||!me)return setToast("Abra o APK, entre na conta e permita notificações.");
+   await registerNativePush(true);
+   if(registeredPushSession!==token||!registeredPushFor.startsWith(me.id+"|"))return setToast("Não foi possível vincular este celular. Confira a conexão e as permissões.");
    b.disabled=true;
    try{
      const result=await request("/push/test","POST",{deviceId:androidPush.deviceId});
@@ -4452,7 +4478,7 @@ async function handleClick(e){
   catch(err){return setToast("Não foi possível sair com segurança: "+err.message+". Tente novamente.");}
   if(browserSubscription)try{await browserSubscription.unsubscribe()}catch{}
   state.webPushHere=false;state.webPushData=null;
-  registeredPushFor="";state.pushData=null;
+  registeredPushFor="";registeredPushSession="";state.pushData=null;
   token="";me=null;regularMe=null;
   forgetSessionToken(tokenKey);forgetSessionToken(adminTokenKey);publishSessionChange();
   await reload();location.hash="#/inicio";return;

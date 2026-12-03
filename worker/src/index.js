@@ -1,4 +1,4 @@
-import {listAdminReminders,saveAdminReminder,cancelAdminReminder,processAdminReminders} from "./admin-reminders.js";
+import {listAdminReminders,saveAdminReminder,cancelAdminReminder,processAdminReminders,previewAdminReminder} from "./admin-reminders.js";
 import {getPushPreferences,savePushPreferences,registerPushDevice,unregisterPushDevice,sendPushTest,pushNotificationToChannels} from "./push.js";
 import {NOTICE_KINDS,preferencesForUser,saveNotificationPreferences,notificationRecipients,notificationPushModel,noticeAudience,noticeSendPolicy} from "./notification-center.js";
 import {listPersonalReminders,savePersonalReminder,deletePersonalReminder,prunePersonalReminders,processPersonalReminders,personalAlarmAction} from "./personal-reminders.js";
@@ -1268,6 +1268,9 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
       }
       if(path==="/api/v1/admin/reminders"&&method==="GET"){
         ensure(user,true);return answer(await listAdminReminders(db));
+      }
+      if(path==="/api/v1/admin/reminders/preview"&&method==="POST"){
+        ensure(user,true);return answer(await previewAdminReminder(db,await body(req)));
       }
       if(path==="/api/v1/admin/reminders"&&method==="POST"){
         ensure(user,true);const result=await saveAdminReminder(db,user,await body(req));

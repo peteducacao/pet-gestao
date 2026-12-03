@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const source=await readFile(new URL("../worker/src/admin-reminders.js",import.meta.url),"utf8");
-const api=new Function(source.replace(/^import .*;$/m,"const pushNotificationToChannels=()=>{throw Error('no real push')};").replace(/export /g,"")+";return {reminderDate,resolveAdminReminder,saveAdminReminder,cancelAdminReminder,processAdminReminders,adminReminderTargets}")();
+const api=new Function(source.replace(/^import .*;$/m,"const pushNotificationToChannels=()=>{throw Error('no real push')};").replace(/export /g,"")+";return {reminderDate,resolveAdminReminder,saveAdminReminder,cancelAdminReminder,processAdminReminders,adminReminderTargets,previewAdminReminder}")();
 const instant=Date.parse("2026-12-03T12:00:00Z");
 assert.equal(api.reminderDate("2026-12-03T10:00",instant),"2026-12-03T13:00:00.000Z");
 assert.equal(api.reminderDate(null,instant),"2026-12-03T12:00:00.000Z");
@@ -16,11 +16,11 @@ const db={prepare(sql){let args=[];return {bind(...v){args=v;return this;},async
  if(sql.startsWith("SELECT u.id,MAX"))return {results:users.filter(u=>args.includes(u.id)).map(u=>({id:u.id,mobile:u.id==="a"?1:0,pc:u.id==="b"?1:0}))};
  if(sql.startsWith("SELECT * FROM admin_reminders"))return {results:[...rows.values()].filter(r=>r.status==="pendente"&&r.scheduled_at<=args[0]&&(!args[1]||r.id===args[1]))};
  throw Error(sql);
- },async first(){if(sql.startsWith("SELECT COUNT(*)"))return {total:sql.includes("push_devices")?1:args[1]==="pc"?1:0};throw Error(sql)},async run(){
+ },async first(){if(sql.startsWith("SELECT COUNT(*)"))return {total:sql.includes("push_devices")?Number(args.includes("a")):args[1]==="pc"?Number(args.includes("b")):0};throw Error(sql)},async run(){
  if(sql.startsWith("INSERT INTO admin_reminders")){const [id,creator_id,audience,target_ids,recipients,title,message,scheduled_at,created_at,updated_at]=args;rows.set(id,{id,creator_id,audience,target_ids,recipients,title,message,scheduled_at,created_at,updated_at,status:"pendente"});return {meta:{changes:1}}}
  if(sql.includes("SET status='cancelado'")){const r=rows.get(args[1]);if(r?.status!=="pendente")return {meta:{changes:0}};r.status="cancelado";return {meta:{changes:1}}}
  if(sql.includes("SET status='processando'")){const r=rows.get(args[1]);if(r?.status!=="pendente"||r.updated_at!==args[2])return {meta:{changes:0}};r.status="processando";r.updated_at=args[0];return {meta:{changes:1}}}
- if(sql.includes("SET status=?,mobile_count")){const r=rows.get(args[8]);Object.assign(r,{status:args[0],mobile_count:args[1],pc_count:args[2],expected_count:args[3],eligible_count:args[4]});return {meta:{changes:1}}}
+ if(sql.includes("SET status=?,mobile_count")){const r=rows.get(args[9]);Object.assign(r,{status:args[0],mobile_count:args[1],pc_count:args[2],expected_count:args[3],eligible_count:args[4],channel_details:args[8]});return {meta:{changes:1}}}
  if(sql.includes("Envio interrompido"))return {meta:{changes:0}};
  if(sql.includes("SET audience=")){const r=rows.get(args[7]);if(r?.status!=="pendente"||r.scheduled_at<=args[8])return {meta:{changes:0}};Object.assign(r,{audience:args[0],target_ids:args[1],recipients:args[2],title:args[3],message:args[4],scheduled_at:args[5],updated_at:args[6]});return {meta:{changes:1}}}
  throw Error(sql);
@@ -30,9 +30,16 @@ assert.equal((await api.resolveAdminReminder(db,input)).recipients.length,3);
 assert.deepEqual((await api.resolveAdminReminder(db,{...input,audience:"comissoes",targetIds:["x","y"]})).recipients.map(x=>x.id),["a","b"]);
 await assert.rejects(api.resolveAdminReminder(db,{...input,audience:"usuarios",targetIds:["fake"]}),/não está mais disponível/);
 const send=async (env,targets,message,key)=>{calls.push({targets,message,key});return {android:1,pc:1}};
+const preview=await api.previewAdminReminder(db,input);
+assert.equal(preview.details.mobile.available,1);
+assert.equal(preview.details.pc.available,1);
+const pcOnly=await api.previewAdminReminder(db,{...input,audience:"usuarios",targetIds:["b"]});
+assert.equal(pcOnly.details.mobile.available,0);
+assert.equal(pcOnly.details.pc.available,1);
 const now=await api.saveAdminReminder(db,admin,input);
 await api.processAdminReminders({DB:db},now.id,send);
 assert.equal(rows.get(now.id).status,"enviado");
+assert.equal(JSON.parse(rows.get(now.id).channel_details).mobile.available,1);
 assert.deepEqual(calls[0].targets.android,["a"]);
 assert.deepEqual(calls[0].targets.pc,["b"]);
 assert.equal(calls[0].message.kind,"admin_reminder");

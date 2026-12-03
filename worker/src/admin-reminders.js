@@ -39,7 +39,7 @@ export async function resolveAdminReminder(db,input){
 }
 export async function listAdminReminders(db){
  const rows=(await db.prepare("SELECT * FROM admin_reminders ORDER BY created_at DESC LIMIT 200").all()).results;
- return {items:rows.map(r=>({...r,targetIds:parse(r.target_ids),recipients:parse(r.recipients)}))};
+ return {items:rows.map(r=>({...r,targetIds:parse(r.target_ids),recipients:parse(r.recipients),channelDetails:r.channel_details?parse(r.channel_details):null}))};
 }
 export async function saveAdminReminder(db,user,input,id=null){
  const item=await resolveAdminReminder(db,input),now=stamp();
@@ -72,8 +72,15 @@ export async function adminReminderTargets(db,ids,now){
   const row=await db.prepare(sql).bind(now,...(channel==="native"?[]:[channel]),...targets).first();
   return Number(row?.total||0);
  };
- const [native,ios,desktop]=await Promise.all([count("native",mobile),count("ios",mobile),count("pc",pc)]);
- return {android:mobile,pc,expected:native+ios+desktop,eligible:new Set([...mobile,...pc]).size};
+ const [native,ios,desktop,allNative,allIos,allPc]=await Promise.all([count("native",mobile),count("ios",mobile),count("pc",pc),count("native",ids),count("ios",ids),count("pc",ids)]);
+ return {android:mobile,pc,expected:native+ios+desktop,eligible:new Set([...mobile,...pc]).size,details:{mobile:{registered:allNative+allIos,enabled:mobile.length,available:native+ios},pc:{registered:allPc,enabled:pc.length,available:desktop}}};
+}
+function blankDetails(){return {mobile:{registered:0,enabled:0,available:0},pc:{registered:0,enabled:0,available:0}}}
+function addDetails(total,part){for(const channel of ["mobile","pc"])for(const key of ["registered","enabled","available"])total[channel][key]+=part[channel][key];}
+export async function previewAdminReminder(db,input){
+ const item=await resolveAdminReminder(db,input),details=blankDetails();
+ for(const ids of chunks(item.recipients.map(x=>x.id)))addDetails(details,(await adminReminderTargets(db,ids,stamp())).details);
+ return {recipientCount:item.recipients.length,details};
 }
 export async function processAdminReminders(env,onlyId=null,send=pushNotificationToChannels){
  const db=env.DB,now=stamp();
@@ -84,11 +91,11 @@ export async function processAdminReminders(env,onlyId=null,send=pushNotificatio
  for(const item of list){
   const claim=await db.prepare("UPDATE admin_reminders SET status='processando',updated_at=? WHERE id=? AND status='pendente' AND updated_at=? AND scheduled_at<=?").bind(stamp(),item.id,item.updated_at,now).run();
   if(!claim.meta?.changes)continue;
-  let mobile=0,pc=0,expected=0,eligible=0,error=null;
+  let mobile=0,pc=0,expected=0,eligible=0,error=null;const details=blankDetails();
   try{
    for(const ids of chunks(unique(parse(item.recipients).map(x=>x.id)))){
     const targets=await adminReminderTargets(db,ids,stamp());
-    expected+=targets.expected;eligible+=targets.eligible;
+    expected+=targets.expected;eligible+=targets.eligible;addDetails(details,targets.details);
     if(!targets.expected)continue;
     const result=await send(env,targets,{title:item.title,body:item.message,route:"/inicio",kind:"admin_reminder",taskId:item.id,noticeId:item.id},"admin-reminder|"+item.id);
     mobile+=Number(result.android||0);pc+=Number(result.pc||0);
@@ -97,6 +104,6 @@ export async function processAdminReminders(env,onlyId=null,send=pushNotificatio
   const total=mobile+pc,status=error?(total?"parcial":"falhou"):!expected?"sem_dispositivos":!total?"falhou":total<expected?"parcial":"enviado";
   if(!error&&status==="falhou")error="Nenhum dispositivo aceitou a notificação.";
   if(!error&&status==="parcial")error="Parte dos dispositivos não aceitou a notificação.";
-  await db.prepare("UPDATE admin_reminders SET status=?,mobile_count=?,pc_count=?,expected_count=?,eligible_count=?,error_message=?,sent_at=?,updated_at=? WHERE id=? AND status='processando'").bind(status,mobile,pc,expected,eligible,error,stamp(),stamp(),item.id).run();
+  await db.prepare("UPDATE admin_reminders SET status=?,mobile_count=?,pc_count=?,expected_count=?,eligible_count=?,error_message=?,sent_at=?,updated_at=?,channel_details=? WHERE id=? AND status='processando'").bind(status,mobile,pc,expected,eligible,error,stamp(),stamp(),JSON.stringify(details),item.id).run();
  }
 }
