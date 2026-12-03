@@ -321,3 +321,5 @@ localNow="2027-02-28T12:00:00Z";birthUser={id:"leap",name:"Pessoa 29 de fevereir
 await birthdayTest({DB:birthDb});
 assert.equal(queuedBirthdayEmails.length,2,"Nascidos em 29/02 recebem parabéns em 28/02 nos anos comuns.");
 console.log("Aniversários: cron local, privacidade por canal e disparo único anual OK.");
+
+await import("./test-admin-reminders.mjs");

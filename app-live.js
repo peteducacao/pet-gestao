@@ -58,7 +58,7 @@ const previousToken=readSessionToken(tokenKey),previousAdminToken=readSessionTok
 let token=previousToken||previousAdminToken,data={tasks:[],users:[],committees:[],meetings:[],events:[],history:[],settings:{}},me=null,regularMe=null;
 if(!previousToken&&previousAdminToken)saveSessionToken(tokenKey,previousAdminToken,Boolean(localStorage.getItem(adminTokenKey)));
 forgetSessionToken(adminTokenKey);
-const state={presentationPrefs:null,presentationDraft:null,presentationLoading:false,pushData:null,webPushData:null,webPushHere:false,noticePrefs:null,noticeDraft:null,noticeDirty:false,reminderItems:[],reminderLoadedFor:null,cronItems:[],cronLoadedYear:null,cronLoading:false,cronYear:current.getFullYear(),cronMonth:current.getMonth(),cronFilter:'cronograma',cronView:'lista',cronCalendarMode:'mes',cronSelectedDay:null,cronEditing:null,cronReminder:null,cronDetails:null,quickNavPrefs:null,quickNavDraft:null,adminReportView:'cronograma',adminReportYear:current.getFullYear(),adminReportCommission:'todos',adminReportUser:'todos',adminReportData:null,adminReportLoadedYear:null,adminReportLoading:false,adminOverviewData:null,adminOverviewLoadedYear:null,adminOverviewLoading:false,adminOverviewError:'',reminderLoading:false,reminderEditing:false,reminderRecurrence:"once",reminderSchedules:[],reminderDraft:null,templateChannel:"email",accountTab:"perfil",adminTab:"painel",adminMenuOpen:false,authTransition:false,commissionAction:null,mailItems:[],mailConnection:null,mailMonitorOpen:false,adminStorage:null,adminStorageLoading:false,adminStorageCheckedFor:null,adminStorageError:"",year:current.getFullYear(),month:current.getMonth(),week:0,mode:"mensal",committeeWeek:0,assignmentScope:"usuarios",selectedUsers:new Set(),selectedCommissions:new Set(),taskFormId:null,mailAudience:"todos",mailScheduled:false,selectedStatus:"pendente",mailFiles:[],taskFiles:[],statusFilter:"todas",demandAllPeriods:false,dashboardOverdueOnly:false,conclusionKind:"todas",commissionStatusFilter:"todas",mineStatusFilter:"todas",meetingView:"todas",templateKind:"create",deadlineTemplateKind:"due_soon",templateDrafts:{},previousRoute:"#/inicio",archiveDeleteMode:false,archiveSelectedIds:new Set()};
+const state={presentationPrefs:null,presentationDraft:null,presentationLoading:false,pushData:null,webPushData:null,webPushHere:false,noticePrefs:null,noticeDraft:null,noticeDirty:false,reminderItems:[],reminderLoadedFor:null,cronItems:[],cronLoadedYear:null,cronLoading:false,cronYear:current.getFullYear(),cronMonth:current.getMonth(),cronFilter:'cronograma',cronView:'lista',cronCalendarMode:'mes',cronSelectedDay:null,cronEditing:null,cronReminder:null,cronDetails:null,quickNavPrefs:null,quickNavDraft:null,adminReportView:'cronograma',adminReportYear:current.getFullYear(),adminReportCommission:'todos',adminReportUser:'todos',adminReportData:null,adminReportLoadedYear:null,adminReportLoading:false,adminOverviewData:null,adminOverviewLoadedYear:null,adminOverviewLoading:false,adminOverviewError:'',reminderLoading:false,reminderEditing:false,reminderRecurrence:"once",reminderSchedules:[],reminderDraft:null,templateChannel:"email",accountTab:"perfil",adminTab:"painel",adminMenuOpen:false,authTransition:false,commissionAction:null,adminReminderItems:[],adminReminderEditing:null,mailItems:[],mailConnection:null,mailMonitorOpen:false,adminStorage:null,adminStorageLoading:false,adminStorageCheckedFor:null,adminStorageError:"",year:current.getFullYear(),month:current.getMonth(),week:0,mode:"mensal",committeeWeek:0,assignmentScope:"usuarios",selectedUsers:new Set(),selectedCommissions:new Set(),taskFormId:null,mailAudience:"todos",mailScheduled:false,selectedStatus:"pendente",mailFiles:[],taskFiles:[],statusFilter:"todas",demandAllPeriods:false,dashboardOverdueOnly:false,conclusionKind:"todas",commissionStatusFilter:"todas",mineStatusFilter:"todas",meetingView:"todas",templateKind:"create",deadlineTemplateKind:"due_soon",templateDrafts:{},previousRoute:"#/inicio",archiveDeleteMode:false,archiveSelectedIds:new Set()};
 const routeNames={inicio:"Visão geral",demandas:"Demandas",cronograma:"Cronograma PET",comissoes:"Comissões","minhas-pendencias":"Minhas pendências","meus-lembretes":"Meus lembretes",atividade:"Atividade",registrar:"Registrar demanda",admin:"Administração",conta:"Meu perfil",login:"Entrar",cadastro:"Criar conta",esqueci:"Recuperar senha",redefinir:"Redefinir senha","confirmar-email":"Confirmar e-mail",reunioes:"Atas de Reunião",ajuda:"Ajuda"};
 let toastTimer,lastHash=location.hash||"#/inicio",firstBootstrap=true,lastStatusSnapshot="";
 let desktopInstallPrompt=null;
@@ -942,7 +942,7 @@ async function reload(){
     state.noticePrefs=null;state.noticeDraft=null;state.noticeDirty=false;
     state.reminderItems=[];state.reminderLoadedFor=null;state.reminderEditing=false;
     state.cronItems=[];state.cronLoadedYear=null;state.cronEditing=null;state.quickNavPrefs=null;state.quickNavDraft=null;state.presentationPrefs=null;state.presentationDraft=null;
-    state.adminStorage=null;state.adminStorageLoading=false;state.adminStorageCheckedFor=null;state.adminStorageError="";
+    state.adminStorage=null;state.adminStorageLoading=false;state.adminStorageCheckedFor=null;state.adminStorageError="";state.adminReminderItems=[];state.adminReminderEditing=null;
    }
    if(token&&!me){token="";forgetSessionToken(tokenKey)}
    if(firstBootstrap){firstBootstrap=false;try{const saved=JSON.parse(localStorage.getItem("pet-gestao:period")||"{}");if(b.settings?.autoMonth===false){state.year=Number(saved.year)||state.year;state.month=Number.isInteger(saved.month)?saved.month:state.month}if(b.settings?.autoWeek===false)state.week=Number(saved.week)||0;else state.week=weekFor(current)}catch{state.week=weekFor(current)}}
@@ -3215,9 +3215,63 @@ async function loadAdminCloudStorage(force=false){
   if(me?.id===owner){state.adminStorageError="Não foi possível consultar o D1: "+error.message;state.adminStorageCheckedFor=owner;}
  }finally{state.adminStorageLoading=false;update();}
 }
+function adminReminderLocal(value){
+ const t=Date.parse(value||"");return Number.isFinite(t)?new Date(t-10800000).toISOString().slice(0,16):"";
+}
+function adminReminderDate(value){
+ return value?new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Maceio",dateStyle:"short",timeStyle:"short"}).format(new Date(value)):"—";
+}
+function adminReminderRecipients(audience,selected=[]){
+ const list=audience==="comissoes"?data.committees:audience==="usuarios"?data.users:[];
+ return list.map(x=>'<label class="assignment-option"><input type="checkbox" name="reminder-target" value="'+esc(x.id)+'" '+(selected.includes(x.id)?"checked":"")+'><span>'+esc(x.name)+'</span></label>').join("");
+}
+function renderAdminReminders(){
+ const item=state.adminReminderEditing, audience=item?.audience||"todos",when=adminReminderLocal(item?.scheduled_at);
+ return '<section class="card card-pad admin-panel admin-custom-reminders"><div class="section-head"><div><h2>'+(item?"Editar lembrete":"Novo lembrete")+'</h2><p>Envie notificações pelo PET Gestão, sem utilizar a cota de e-mails.</p></div></div>'+
+ '<form id="admin-reminder-form" class="register-form"><label>Destinatários<select name="audience" id="admin-reminder-audience" class="select">'+[["todos","Todos(as)"],["comissoes","Comissões específicas"],["usuarios","Usuários específicos"]].map(([v,l])=>opt(v,l,audience)).join("")+'</select></label>'+
+ '<div id="admin-reminder-targets" class="admin-reminder-targets">'+adminReminderRecipients(audience,item?.targetIds||[])+'</div>'+
+ '<label>Título<input name="title" maxlength="90" required placeholder="Ex.: Reunião do PET" value="'+esc(item?.title||"")+'"></label>'+
+ '<label>Mensagem<textarea name="message" maxlength="220" rows="4" required placeholder="Escreva seu lembrete...">'+esc(item?.message||"")+'</textarea></label>'+
+ '<label>Quando enviar?<select class="select" id="admin-reminder-timing" name="timing">'+opt("now","Enviar agora",item?"scheduled":"now")+opt("scheduled","Agendar envio",item?"scheduled":"now")+'</select></label>'+
+ '<label id="admin-reminder-date" '+(item?"":'hidden')+'>Data e horário (Sergipe)<input type="datetime-local" name="sendAt" value="'+esc(when)+'" '+(item?"required":"disabled")+'></label>'+
+ '<p class="field-hint">Recebem os destinatários com canal de avisos habilitado e dispositivo conectado. O agendamento é verificado a cada minuto.</p>'+
+ '<div class="admin-reminder-actions"><button class="button primary" type="submit">'+ico("bell")+' '+(item?"Salvar alterações":"Confirmar envio")+'</button>'+
+ (item?'<button type="button" class="button ghost" data-do="admin-reminder-reset">Cancelar edição</button>':"")+'</div></form></section>'+
+ '<section class="card card-pad admin-panel"><div class="section-head"><div><h2>Histórico e agendamentos</h2><p>Acompanhe o resultado de cada envio.</p></div><button type="button" class="button ghost" data-do="admin-reminder-refresh">Atualizar</button></div><div id="admin-reminder-history"><p>Carregando lembretes...</p></div></section>';
+}
+function renderAdminReminderHistory(items){
+ const labels={pendente:"Agendado / na fila",processando:"Processando",enviado:"Aceito pelos serviços",parcial:"Envio parcial",falhou:"Falha no envio",cancelado:"Cancelado",sem_dispositivos:"Sem dispositivos disponíveis"};
+ return items.length?items.map(x=>'<article class="mail-history-item admin-reminder-history-item"><div class="mail-history-header"><strong>'+esc(x.title)+'</strong><span class="mail-state">'+esc(labels[x.status]||x.status)+'</span></div>'+
+ '<p class="admin-reminder-message">'+esc(x.message)+'</p><div class="mail-history-meta">'+esc(adminReminderDate(x.scheduled_at))+' · '+(x.recipients||[]).length+' destinatário(s)</div>'+
+ '<details><summary>Ver destinatários</summary><p>'+esc((x.recipients||[]).map(u=>u.name).join(", "))+'</p></details>'+
+ (x.sent_at?'<p class="field-hint">Celular: '+Number(x.mobile_count||0)+' · PC: '+Number(x.pc_count||0)+' · Dispositivos disponíveis: '+Number(x.expected_count||0)+'. Aceitação do serviço não garante leitura no aparelho.</p>':"")+
+ (x.error_message?'<p class="mail-history-error">'+esc(x.error_message)+'</p>':"")+
+ (x.status==="pendente"?'<div class="admin-reminder-actions">'+(Date.parse(x.scheduled_at)>Date.now()?'<button class="button ghost" type="button" data-do="admin-reminder-edit" data-id="'+esc(x.id)+'">Editar</button>':"")+'<button class="button ghost" type="button" data-do="admin-reminder-cancel" data-id="'+esc(x.id)+'">Cancelar envio</button></div>':"")+'</article>').join(""):empty("Nenhum lembrete registrado");
+}
+async function loadAdminReminders(){
+ const box=$("#admin-reminder-history"),owner=me?.id;if(!box||!owner)return;
+ try{
+  const r=await request("/admin/reminders","GET",undefined,"admin");
+  if(me?.id!==owner||!box.isConnected)return;
+  state.adminReminderItems=r.items||[];box.innerHTML=renderAdminReminderHistory(state.adminReminderItems);
+ }catch(e){if(box.isConnected)box.innerHTML='<p class="mail-history-error">'+esc(e.message)+'</p>'}
+}
+async function submitAdminReminder(form){
+ const f=userFields(form),targetIds=[...form.querySelectorAll('[name="reminder-target"]:checked')].map(el=>el.value),item=state.adminReminderEditing;
+ if(f.audience!=="todos"&&!targetIds.length)return setToast("Selecione pelo menos um destinatário.");
+ if(!String(f.title||"").trim()||!String(f.message||"").trim())return setToast("Informe título e mensagem.");
+ if(f.timing==="scheduled"&&(!f.sendAt||Date.parse(f.sendAt+":00-03:00")<=Date.now()))return setToast("Escolha uma data e horário futuros.");
+ const submit=form.querySelector('button[type="submit"]');if(submit.disabled)return;
+ submit.disabled=true;
+ try{
+  if(!await askConfirm(f.timing==="scheduled"?"Confirmar este agendamento?":"Enviar esta notificação aos destinatários selecionados agora?",{title:item?"Salvar lembrete":"Confirmar lembrete",confirmLabel:f.timing==="scheduled"?"Agendar":"Enviar"}))return;
+  const result=await request("/admin/reminders"+(item?"/"+encodeURIComponent(item.id):""),item?"PUT":"POST",{audience:f.audience,targetIds,title:f.title,message:f.message,sendAt:f.timing==="scheduled"?f.sendAt:null},"admin");
+  state.adminReminderEditing=null;render();setToast(f.timing==="scheduled"?"Lembrete agendado.":"Lembrete registrado na fila de envio. Atualize o histórico para conferir.");
+ }finally{if(submit.isConnected)submit.disabled=false}
+}
 function renderAdmin(){
  const adminPart=routeParts().parts;
- if(adminPart.length===1&&["painel","usuarios","comissoes","relatorios","emails","armazenamento","configuracoes"].includes(adminPart[0]))state.adminTab=adminPart[0];
+ if(adminPart.length===1&&["painel","usuarios","comissoes","relatorios","emails","lembretes","armazenamento","configuracoes"].includes(adminPart[0]))state.adminTab=adminPart[0];
  if(!isAdmin()&&hasAdminRole(me)&&!me.mustChangePassword)return header("Administração","Ativar painel administrativo","Seu cargo já é Administração. Confirme sua senha para ativar o acesso nesta sessão.")+
   '<section class="card card-pad live-auth admin-activation-panel"><h2>Ativar Administração</h2>'+
   '<p>O cargo foi concedido, mas sua sessão atual foi iniciada antes da promoção. Por segurança, confirme a senha da sua própria conta. Você não precisa trocar de usuário.</p>'+
@@ -3257,10 +3311,11 @@ function renderAdmin(){
  '<div id="notification-template-fields">'+notificationTemplateFields(state.templateKind)+'</div>'+
  '<div class="mail-compose-actions"><button class="button ghost" type="button" data-do="mail-preview-template">Pré-visualizar mensagem</button><button class="button primary" type="submit">Salvar modelo</button></div></form></section>'+
  '<section class="card card-pad admin-mail-history admin-panel" '+(state.adminTab==="emails"?"":'hidden')+'><div class="section-head"><h2>Fila e histórico do Gmail</h2><button class="button primary" type="button" data-do="mail-monitor-open">Acompanhar envios</button></div><div id="mail-history"><p>Carregando status...</p></div><button type="button" class="button ghost" data-do="clear-mail">Limpar registros finalizados</button></section>'+
+ (state.adminTab==="lembretes"?renderAdminReminders():"")+
  '<section class="admin-panel" '+(state.adminTab==="relatorios"?"":'hidden')+'>'+renderAdminReports()+'</section>'+
  '<section class="admin-panel" '+(state.adminTab==="armazenamento"?"":'hidden')+'>'+
  '<div id="admin-cloud-storage">'+renderAdminCloudStorage()+'</div></section>';
- const tabs=[["painel","Painel","grid"],["armazenamento","Armazenamento","folder"],["usuarios","Usuários","user"],["comissoes","Comissões","users"],["relatorios","Relatórios","list"],["emails","E-mails","mail"],["configuracoes","Configurações","settings"]];
+ const tabs=[["painel","Painel","grid"],["armazenamento","Armazenamento","folder"],["usuarios","Usuários","user"],["comissoes","Comissões","users"],["relatorios","Relatórios","list"],["emails","E-mails","mail"],["lembretes","Lembretes","bell"],["configuracoes","Configurações","settings"]];
  const nav=tab=>'<a href="#/admin/'+tab[0]+'" class="admin-menu-link '+(state.adminTab===tab[0]?"active":"")+'">'+ico(tab[2])+'<span>'+tab[1]+'</span></a>';
  const mailCount=Array.isArray(state.mailItems)?state.mailItems.length:0;
  const stats=[["Comissões",data.committees.length,"users"],["Usuários",data.users.length,"user"],["E-mails",mailCount,"mail"]];
@@ -3272,15 +3327,16 @@ function renderAdmin(){
  '<a href="#/admin/comissoes">'+ico("users")+'<span>Gerenciar comissões</span></a>'+
  '<a href="#/admin/usuarios">'+ico("user")+'<span>Gerenciar usuários</span></a>'+
  '<a href="#/admin/emails">'+ico("mail")+'<span>Enviar e-mail</span></a>'+
+ '<a href="#/admin/lembretes">'+ico("bell")+'<span>Enviar lembrete</span></a>'+
  '<a href="#/admin/armazenamento">'+ico("folder")+'<span>Armazenamento</span></a></div></section>'+
  '<section class="admin-box"><div class="admin-history-head"><h2>Últimas alterações</h2>'+
  (recent.length?'<button type="button" class="button ghost clear-updates-button" data-do="clear-activity">'+ico("trash")+' Limpar tudo</button>':"")+
  '</div>'+(recent.length?recent.map(x=>'<div class="admin-history-row"><span class="admin-history-icon">'+ico("list")+'</span><div><strong>'+esc(x.action||"Alteração")+'</strong><small>'+esc(x.actor_name||"")+'</small></div><time>'+textDate(x.created_at)+'</time></div>').join(""):'<p class="admin-muted">Nenhuma alteração registrada.</p>')+'</section>':"";
- const adminParts=routeParts().parts,tabNames=["painel","usuarios","comissoes","relatorios","emails","armazenamento","configuracoes"];
+ const adminParts=routeParts().parts,tabNames=["painel","usuarios","comissoes","relatorios","emails","lembretes","armazenamento","configuracoes"];
  const tabRoute=adminParts.length===1&&tabNames.includes(adminParts[0])?adminParts[0]:null;
  if(tabRoute)state.adminTab=tabRoute;
  const subroute=tabRoute?[]:adminParts,embedded=subroute.length?adminEmbeddedView(subroute):"";
- const headings={painel:"Painel administrativo",usuarios:"Usuários",comissoes:"Comissões",emails:"E-mails",relatorios:"Relatórios",armazenamento:"Armazenamento",configuracoes:"Configurações"};
+ const headings={painel:"Painel administrativo",usuarios:"Usuários",comissoes:"Comissões",emails:"E-mails",lembretes:"Lembretes",relatorios:"Relatórios",armazenamento:"Armazenamento",configuracoes:"Configurações"};
  return '<div class="admin-layout">'+
  '<aside class="admin-sidebar '+(state.adminMenuOpen?"open":"")+'" aria-label="Menu administrativo">'+
  '<div class="admin-brand">'+ico("checklist")+'<div><strong>PET Gestão</strong><small>'+esc(me?.name||"Administração")+'</small></div></div>'+
@@ -3509,9 +3565,10 @@ function render(){
   meetingFormDraft={route:location.hash,snapshot:meetingDraftSnapshot()};
  else if(!meetingDraftRoute(location.hash))resetMeetingDraft();
  lastStatusSnapshot=statusSnapshot();
- if(page==="admin"&&isAdmin()&&!me?.mustChangePassword&&(!parts.length||(parts.length===1&&["painel","usuarios","comissoes","relatorios","emails","armazenamento","configuracoes"].includes(parts[0])))){
+ if(page==="admin"&&isAdmin()&&!me?.mustChangePassword&&(!parts.length||(parts.length===1&&["painel","usuarios","comissoes","relatorios","emails","lembretes","armazenamento","configuracoes"].includes(parts[0])))){
    if(state.adminTab==="usuarios")loadAdminUsers();
    if(state.adminTab==="emails"){renderMailRecipients();renderMailScheduling();updateMailScheduleButton();loadMailHistory();}
+   if(state.adminTab==="lembretes")void loadAdminReminders();
    if(state.adminTab==="painel")loadMailHistory();
    if(state.adminTab==="armazenamento")void loadAdminCloudStorage();
    if(state.adminTab==="relatorios"){
@@ -3723,6 +3780,19 @@ async function handleClick(e){
  const b=e.target.closest("[data-do]");if(!b||b.disabled)return;
  e.preventDefault();
  const action=b.dataset.do,tid=b.dataset.id;
+ if(action==="admin-reminder-refresh"){await loadAdminReminders();return}
+ if(action==="admin-reminder-reset"){state.adminReminderEditing=null;render();return}
+ if(action==="admin-reminder-edit"){
+  const item=state.adminReminderItems.find(x=>x.id===tid&&x.status==="pendente");
+  if(item){state.adminReminderEditing=item;render();$("#admin-reminder-form")?.scrollIntoView({block:"start"});}return;
+ }
+ if(action==="admin-reminder-cancel"){
+  if(await askConfirm("Cancelar este lembrete agendado?",{title:"Cancelar lembrete",confirmLabel:"Cancelar envio"})){
+   await request("/admin/reminders/"+encodeURIComponent(tid),"DELETE",undefined,"admin");
+   if(state.adminReminderEditing?.id===tid){state.adminReminderEditing=null;render();}else await loadAdminReminders();
+   setToast("Lembrete cancelado.");
+  }return;
+ }
  if(action==="dashboard-metric"){
   const metric=b.dataset.metric;
   if(metric==="mine"&&canWrite()){state.mineStatusFilter="todas";location.hash="#/minhas-pendencias";return;}
@@ -4716,6 +4786,7 @@ async function handleSubmit(e){
    if(ok)delete state.templateDrafts[state.templateChannel+":"+f.kind];
    return;
  }
+ if(form.id==="admin-reminder-form"){await submitAdminReminder(form);return}
  if(form.id==="mail-form"){await sendMail(form);return}
  }catch(err){state.authTransition=false;setToast(err.message,/E-mail já cadastrado/i.test(err.message)?"warning":"auto")}
  finally{if(isLogin)setConnecting(false)}
@@ -4887,6 +4958,8 @@ async function handleChange(e){
    state.cronYear=year;state.cronSelectedDay=cronIso(year,state.cronMonth,1);render();
   }return;
  }
+ if(t.id==="admin-reminder-audience"){const box=$("#admin-reminder-targets");if(box)box.innerHTML=adminReminderRecipients(t.value);return}
+ if(t.id==="admin-reminder-timing"){const box=$("#admin-reminder-date"),field=box?.querySelector("input");if(box&&field){box.hidden=t.value!=="scheduled";field.disabled=box.hidden;field.required=!box.hidden;}return}
  if(t.id==="mail-audience"){state.mailAudience=t.value;renderMailRecipients();return}
  if(t.matches?.("[data-presentation-key]")){
   if(!state.presentationDraft)state.presentationDraft=presentationDefault();
@@ -4958,7 +5031,7 @@ async function handleChange(e){
 function onNavigation(){
  closeTaskPhoto();closeCommissionImageEditor();
  const wasAdmin=lastHash.startsWith("#/admin"),nowAdmin=location.hash.startsWith("#/admin");
- if(lastHash!==location.hash)state.adminMenuOpen=false;
+ if(lastHash!==location.hash){state.adminMenuOpen=false;if(lastHash==="#/admin/lembretes")state.adminReminderEditing=null;}
  if(lastHash!==location.hash&&location.hash==="#/admin/relatorios"){state.adminReportLoadedYear=null;state.adminReportError="";}
  if(lastHash!==location.hash&&lastHash.startsWith("#/cronograma")&&!location.hash.startsWith("#/cronograma")){state.cronFilter="cronograma";state.cronEditing=null;state.cronReminder=null;state.cronDetails=null;}
  if(lastHash!==location.hash){

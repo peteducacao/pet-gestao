@@ -1,3 +1,4 @@
+import {listAdminReminders,saveAdminReminder,cancelAdminReminder,processAdminReminders} from "./admin-reminders.js";
 import {getPushPreferences,savePushPreferences,registerPushDevice,unregisterPushDevice,sendPushTest,pushNotificationToChannels} from "./push.js";
 import {NOTICE_KINDS,preferencesForUser,saveNotificationPreferences,notificationRecipients,notificationPushModel,noticeAudience,noticeSendPolicy} from "./notification-center.js";
 import {listPersonalReminders,savePersonalReminder,deletePersonalReminder,prunePersonalReminders,processPersonalReminders,personalAlarmAction} from "./personal-reminders.js";
@@ -1265,6 +1266,23 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
         await db.prepare("DELETE FROM sessions WHERE user_id=?").bind(target.id).run();
         return answer({temporaryPassword:pw});
       }
+      if(path==="/api/v1/admin/reminders"&&method==="GET"){
+        ensure(user,true);return answer(await listAdminReminders(db));
+      }
+      if(path==="/api/v1/admin/reminders"&&method==="POST"){
+        ensure(user,true);const result=await saveAdminReminder(db,user,await body(req));
+        if(Date.parse(result.scheduledAt)<=Date.now())ctx.waitUntil(processAdminReminders(env,result.id).catch(e=>console.error("Lembrete administrativo:",e.message)));
+        return answer(result,201);
+      }
+      const adminReminderMatch=path.match(/^\/api\/v1\/admin\/reminders\/([a-f0-9-]{36})$/i);
+      if(adminReminderMatch&&method==="PUT"){
+        ensure(user,true);const result=await saveAdminReminder(db,user,await body(req),adminReminderMatch[1]);
+        if(Date.parse(result.scheduledAt)<=Date.now())ctx.waitUntil(processAdminReminders(env,result.id).catch(e=>console.error("Lembrete administrativo:",e.message)));
+        return answer(result);
+      }
+      if(adminReminderMatch&&method==="DELETE"){
+        ensure(user,true);return answer(await cancelAdminReminder(db,adminReminderMatch[1]));
+      }
       if(path==="/api/v1/admin/notification-template"&&method==="PUT"){
         ensure(user,true);const b=await body(req);
         if(b.channel==="app"){
@@ -1797,6 +1815,7 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
   }
 export default {fetch:fetchApi,scheduled:(event,env,ctx)=>ctx.waitUntil((async()=>{
  // Alarmes pessoais não devem depender do êxito das rotinas de manutenção.
+ await processAdminReminders(env).catch(error=>console.error("PET Gestão — cron administrativo:",String(error?.message||error).slice(0,150)));
  await processPersonalReminders(env).catch(error=>console.error("PET Gestão — cron pessoal:",String(error?.message||error).slice(0,150)));
  await purgeIncompleteAttachments(env.DB).catch(error=>console.error("PET Gestão — limpeza:",String(error?.message||error).slice(0,150)));
  await autoCompleteCollectiveEvents(env).catch(error=>console.error("PET Gestão — conclusão coletiva:",String(error?.message||error).slice(0,150)));
