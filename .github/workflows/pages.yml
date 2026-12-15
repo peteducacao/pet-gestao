@@ -53,7 +53,9 @@ jobs:
           node --check scripts/prepare-deploy.mjs
           node --check --input-type=module < worker/src/index.js
       - name: Testar permanência de sessão e login discreto
-        run: node scripts/test-auth-sessions.mjs
+        run: |
+          node scripts/test-auth-sessions.mjs
+          node --disable-warning=ExperimentalWarning scripts/test-password-security.mjs
       - name: Validar preferências por canal e alarmes pessoais
         run: node scripts/test-notification-center.mjs
       - name: Testar cards de comissões, imagens e tons RGB

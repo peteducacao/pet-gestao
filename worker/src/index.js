@@ -1,3 +1,4 @@
+import {passwordSecurityMessage} from "./password-security.js";
 import {listAdminReminders,saveAdminReminder,cancelAdminReminder,processAdminReminders,previewAdminReminder,clearAdminReminderHistory} from "./admin-reminders.js";
 import {getPushPreferences,savePushPreferences,registerPushDevice,unregisterPushDevice,sendPushTest,pushNotificationToChannels} from "./push.js";
 import {NOTICE_KINDS,preferencesForUser,saveNotificationPreferences,notificationRecipients,notificationPushModel,noticeAudience,noticeSendPolicy} from "./notification-center.js";
@@ -307,10 +308,19 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
       String(stage.dueAt||"")===String(notice.stage_due_at)&&
       !stage.completedAt));
   }
-  async function processQueue(env,limit=10){
+  async function passwordNotice(req,env,ctx,recipient,action){
+    if(!validEmail(email(recipient)))return;
+    try{
+      const message=passwordSecurityMessage(req,"PET Gestão",action,"https://peteducacao.github.io/pet-gestao/");
+      const id=await enqueue(env.DB,null,"security_password",[recipient],"PET Gestão — alerta de alteração de senha",message,now());
+      if(ctx?.waitUntil)ctx.waitUntil(processQueue(env,1,id).catch(()=>console.error("Falha no acionamento do alerta de segurança.")));
+    }catch(error){console.error("Falha ao enfileirar alerta de segurança.");}
+  }
+  const revokePasswordLinks=(db,id)=>db.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL").bind(now(),id);
+  async function processQueue(env,limit=10,onlyId=null){
     // Envios interrompidos não são reenviados automaticamente: evita duplicar e-mails.
     await env.DB.prepare("UPDATE email_queue SET status='falhou',error_message='Processamento interrompido; verificar antes de reenviar' WHERE status='processando' AND scheduled_at<?").bind(isoAfter(-60)).run();
-    const list=(await env.DB.prepare("SELECT * FROM email_queue WHERE status='pendente' AND scheduled_at<=? ORDER BY scheduled_at LIMIT ?").bind(now(),limit).all()).results;
+    const list=(await (onlyId?env.DB.prepare("SELECT * FROM email_queue WHERE status='pendente' AND scheduled_at<=? AND id=? LIMIT 1").bind(now(),onlyId):env.DB.prepare("SELECT * FROM email_queue WHERE status='pendente' AND scheduled_at<=? ORDER BY scheduled_at LIMIT ?").bind(now(),limit)).all()).results;
     for(const item of list){
       // Cancelar automaticamente se a demanda deixou de existir ou o prazo mudou.
       if(!await validQueuedNotification(env.DB,item)){
@@ -919,8 +929,12 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
         if(await pwHash(pw,user.pass_salt)!==user.pass_hash)fail("Senha atual incorreta.",401);
         if(!next)fail("Informe uma nova senha.");
         const salt=randomToken();
-        await db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=0,updated_at=? WHERE id=?").bind(await pwHash(next,salt),salt,now(),user.id).run();
-        await db.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id).run();
+        await db.batch([
+          db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=0,updated_at=? WHERE id=?").bind(await pwHash(next,salt),salt,now(),user.id),
+          db.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id),
+          revokePasswordLinks(db,user.id)
+        ]);
+        await passwordNotice(req,env,ctx,user.email,"A senha da sua conta foi alterada no perfil.");
         return answer({ok:true,logout:true});
       }
 
@@ -1014,7 +1028,10 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
           const recent=await db.prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id=? AND created_at>?").bind(u.id,isoAfter(-30)).first();
           if(recent.n<3){
             const token=randomToken(),digest=await sha(token);
-            await db.prepare("INSERT INTO password_resets(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(digest,u.id,isoAfter(30),now()).run();
+            await db.batch([
+              revokePasswordLinks(db,u.id),
+              db.prepare("INSERT INTO password_resets(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(digest,u.id,isoAfter(30),now())
+            ]);
             const link=(env.PUBLIC_SITE_URL||"https://peteducacao.github.io/pet-gestao/")+"#/redefinir/"+encodeURIComponent(token);
             try{await authorizedMail(env,[u.email],"PET Gestão — redefinir sua senha","Para redefinir sua senha, acesse o link válido por 30 minutos (uso único):\n\n"+link+"\n\nSe você não solicitou, ignore esta mensagem.");}
             catch(err){console.error("Falha de envio para redefinição:",err.message)}
@@ -1028,11 +1045,17 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
         const digest=await sha(token);
         const r=await db.prepare("SELECT * FROM password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(digest,now()).first();
         if(!r)fail("Link expirado ou já utilizado.",400);
-        const changed=await db.prepare("UPDATE password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL").bind(now(),digest).run();
-        if(!changed.meta.changes)fail("Este link já foi utilizado.");
-        const salt=randomToken();
-        await db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=0,updated_at=? WHERE id=?").bind(await pwHash(pw,salt),salt,now(),r.user_id).run();
-        await db.prepare("DELETE FROM sessions WHERE user_id=?").bind(r.user_id).run();
+        const salt=randomToken(),passHash=await pwHash(pw,salt),stamp=now();
+        const validToken="EXISTS (SELECT 1 FROM password_resets WHERE token_hash=? AND user_id=? AND used_at IS NULL AND expires_at>?)";
+        const proof=[digest,r.user_id,stamp];
+        const changed=await db.batch([
+          db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=0,updated_at=? WHERE id=? AND "+validToken).bind(passHash,salt,stamp,r.user_id,...proof),
+          db.prepare("DELETE FROM sessions WHERE user_id=? AND "+validToken).bind(r.user_id,...proof),
+          db.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL AND "+validToken).bind(stamp,r.user_id,...proof)
+        ]);
+        if(!changed[0].meta.changes)fail("Link expirado ou já utilizado.");
+        const account=await db.prepare("SELECT email FROM users WHERE id=?").bind(r.user_id).first();
+        await passwordNotice(req,env,ctx,account?.email,"A senha da sua conta foi redefinida por meio de um link de recuperação.");
         return answer({ok:true});
       }
       if(path==="/api/v1/account"&&method==="DELETE"){
@@ -1259,11 +1282,15 @@ import {webPushPublicKey,webPushStatus,webPushCheck,webPushSavePreferences,webPu
       }
       match=path.match(/^\/api\/v1\/admin\/users\/([^/]+)\/temporary-password$/);
       if(match&&method==="POST"){
-        ensure(user,true);const target=await db.prepare("SELECT id FROM users WHERE id=?").bind(match[1]).first();
+        ensure(user,true);const target=await db.prepare("SELECT id,email FROM users WHERE id=?").bind(match[1]).first();
         if(!target)fail("Pessoa não encontrada.",404);
         const pw=randomToken().slice(0,18)+"!Aa9",salt=randomToken();
-        await db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=1,updated_at=? WHERE id=?").bind(await pwHash(pw,salt),salt,now(),target.id).run();
-        await db.prepare("DELETE FROM sessions WHERE user_id=?").bind(target.id).run();
+        await db.batch([
+          db.prepare("UPDATE users SET pass_hash=?,pass_salt=?,must_change_password=1,updated_at=? WHERE id=?").bind(await pwHash(pw,salt),salt,now(),target.id),
+          db.prepare("DELETE FROM sessions WHERE user_id=?").bind(target.id),
+          revokePasswordLinks(db,target.id)
+        ]);
+        await passwordNotice(req,env,ctx,target.email,"A administração redefiniu a senha da sua conta. A localização e o dispositivo abaixo correspondem à ação administrativa.");
         return answer({temporaryPassword:pw});
       }
       if(path==="/api/v1/admin/reminders"&&method==="GET"){
