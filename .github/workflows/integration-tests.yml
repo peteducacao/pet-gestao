@@ -37,6 +37,7 @@ jobs:
           node --check --input-type=module < worker/src/index.js
           node --check scripts/test-smoke.mjs
           node scripts/test-auth-sessions.mjs
+          node --disable-warning=ExperimentalWarning scripts/test-password-security.mjs
       - name: Validar modo alarme em banco isolado
         run: node scripts/test-personal-alarm.mjs
       - name: Garantir que identificadores Android válidos passam pelo FCM (simulado)

@@ -53,3 +53,6 @@ Anexo manual: objeto com nome, mimeType e base64. Limite de 10 MB por arquivo e 
 
 ## Privacidade / permissões
 O Worker aplica validações, credenciais e papéis a cada operação. Requisições HTTP sem token não são autorizadas a alterar nada, mesmo que o usuário manipule o HTML. Conteúdo completo de demandas, e-mails e históricos só aparece em bootstrap autenticado. Senha, salt e tokens nunca são retornados.
+
+### Segurança da senha
+Domínio de recuperação definido apenas no servidor; tokens criptográficos de uso único expiram em 30 minutos. Links anteriores são revogados ao emitir novo link ou alterar senha por perfil, recuperação ou administração. Aviso independente das preferências de notificações com hora de Brasília, localização aproximada da Cloudflare e dispositivo/navegador quando disponíveis; sem senha ou token. Fila Gmail com tentativa imediata e registro de falha.
